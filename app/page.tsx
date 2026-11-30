@@ -2,48 +2,12 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import Login from "./login";
-import alertHydra from "../alert hydra.png";
-import hydraAsk from "../hydra ask.png";
+import dynamic from "next/dynamic";
+
+const SESSION_KEY = "hydra-session";
+// Dashboard reads the saved session from the browser, so render it client-side only
+const Login = dynamic(() => import("./login"), { ssr: false });
 import hydraLogo from "../hydralogo.png";
-import hiHydra from "../hi hydra.png";
-import smartHydra from "../smart hydra.png";
-import timeHydra from "../time hydra.png";
-
-type Language = "en" | "tl";
-
-const slides = [
-  {
-    title: "Welcome to HYDRA",
-    description:
-      "A smarter way to monitor and manage your hydroponic garden.",
-    titleTl: "Maligayang pagdating sa HYDRA",
-    descriptionTl:
-      "Mas matalinong paraan para subaybayan at pamahalaan ang iyong hydroponic garden.",
-    image: smartHydra,
-    accentBg: "#e8f5e9",
-  },
-  {
-    title: "Monitor Your Plants",
-    description:
-      "Track your plants' health and growing conditions in real time.",
-    titleTl: "Subaybayan ang mga halaman mo",
-    descriptionTl:
-      "Subaybayan ang kalusugan ng iyong mga halaman at ang mga kondisyon sa paglaki ng mga ito nang real time.",
-    image: timeHydra,
-    accentBg: "#e3f2fd",
-  },
-  {
-    title: "Grow Smarter",
-    description:
-      "Get insights and alerts to help your plants thrive.",
-    titleTl: "Mas matalinong pagtatanim",
-    descriptionTl:
-      "Kumuha ng mga insight at alerto para umunlad ang iyong mga halaman.",
-    image: alertHydra,
-    accentBg: "#fef3c7",
-  },
-];
 
 function HydraLogo({ size = 100 }: { size?: number }) {
   return (
@@ -59,15 +23,18 @@ function HydraLogo({ size = 100 }: { size?: number }) {
 
 export default function Home() {
   const [showSplash, setShowSplash] = useState(true);
-  const [currentSlide, setCurrentSlide] = useState(0);
-  const [isScanning, setIsScanning] = useState(false);
-  const [showPaywall, setShowPaywall] = useState(false);
-  const [showLogin, setShowLogin] = useState(false);
-  const [language, setLanguage] = useState<Language | null>(null);
-  const [name, setName] = useState("");
-  const [hasEnteredName, setHasEnteredName] = useState(false);
 
   useEffect(() => {
+    // Already signed in: skip the splash on reload
+    try {
+      if (localStorage.getItem(SESSION_KEY)) {
+        const skip = setTimeout(() => setShowSplash(false), 0);
+        return () => clearTimeout(skip);
+      }
+    } catch {
+      // storage unavailable
+    }
+
     const timer = setTimeout(() => {
       setShowSplash(false);
     }, 2200);
@@ -75,38 +42,11 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, []);
 
-  const handleNextSlide = () => {
-    if (currentSlide === 0 && !isScanning) {
-      setIsScanning(true);
-      setTimeout(() => {
-        setIsScanning(false);
-        setCurrentSlide(1);
-      }, 1500);
-      return;
-    }
-
-    if (currentSlide < slides.length - 1) {
-      setCurrentSlide((prev) => prev + 1);
-    } else {
-      setShowPaywall(true); // Pumunta muna sa paywall bago mag-login
-    }
-  };
-
-  const handlePrevSlide = () => {
-    if (isScanning) {
-      setIsScanning(false);
-      return;
-    }
-    if (currentSlide > 0) {
-      setCurrentSlide((prev) => prev - 1);
-    } else {
-      setHasEnteredName(false);
-    }
-  };
-
-  if (showLogin && language !== null) {
-    return <Login language={language} initialName={name.trim()} />;
+  // After the splash, go straight to sign in (English by default)
+  if (!showSplash) {
+    return <Login language="en" initialName="" />;
   }
+
 
   return (
     <main className="app">
@@ -123,279 +63,7 @@ export default function Home() {
             <p>HYDRA</p>
           </div>
         </section>
-      ) : language === null ? (
-        /* 2. LANGUAGE SELECTION SCREEN */
-        <section className="setup-screen">
-          <div className="setup-content">
-            <div className="visual-card" style={{ background: "#e3f2fd" }}>
-              <Image
-                src={hydraAsk}
-                alt="Hydra asking which language you prefer"
-                width={140}
-                height={140}
-                style={{ objectFit: "contain" }}
-              />
-            </div>
-
-            <h1>Choose your language</h1>
-            <p>Piliin ang iyong wika / Select your language</p>
-
-            <div className="pill-row">
-              <button
-                className="pill-btn pill-primary"
-                onClick={() => setLanguage("en")}
-              >
-                English
-              </button>
-              <button
-                className="pill-btn pill-primary"
-                onClick={() => setLanguage("tl")}
-              >
-                Tagalog
-              </button>
-            </div>
-          </div>
-        </section>
-      ) : !hasEnteredName ? (
-        /* 3. NAME INPUT SCREEN */
-        <section className="setup-screen">
-          <form
-            className="setup-content"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (name.trim()) {
-                setHasEnteredName(true);
-              }
-            }}
-          >
-            <div className="visual-card" style={{ background: "#e8f5e9" }}>
-              <Image
-                src={hiHydra}
-                alt="Hydra greeting you"
-                width={140}
-                height={140}
-                style={{ objectFit: "contain" }}
-              />
-            </div>
-
-            <h1>
-              {language === "tl" ? "Kumusta! Ako si Hydra!" : "Hello! I'm Hydra!"}
-            </h1>
-            <label htmlFor="user-name">
-              {language === "tl" ? "Ano ang pangalan mo?" : "What is your name?"}
-            </label>
-
-            <input
-              id="user-name"
-              type="text"
-              autoComplete="given-name"
-              placeholder={language === "tl" ? "Pangalan mo" : "Your name"}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-            />
-
-            <div className="pill-row">
-              <button
-                type="button"
-                className="pill-btn pill-secondary"
-                onClick={() => setLanguage(null)}
-              >
-                {language === "tl" ? "Bumalik" : "Previous"}
-              </button>
-              <button className="pill-btn pill-primary" type="submit">
-                {language === "tl" ? "Susunod" : "Next"}
-              </button>
-            </div>
-          </form>
-        </section>
-      ) : showPaywall ? (
-        /* 4. START LIKE A PRO (PAYWALL SCREEN) */
-        <section className="paywall-screen">
-          <button
-            className="close-btn"
-            onClick={() => setShowLogin(true)}
-            aria-label="Close"
-          >
-            ✕
-          </button>
-
-          <div className="paywall-content">
-            <div className="paywall-header">
-              <div className="badge-icon">🌿</div>
-              <h2>{language === "tl" ? "Magsimula Tulad ng Pro" : "START LIKE A PRO"}</h2>
-              <p>{language === "tl" ? "I-unlock Lahat ng Features" : "Unlock All Features"}</p>
-            </div>
-
-            <div className="pricing-headers">
-              <span className="col-feature"></span>
-              <span className="col-plan premium-col">PREMIUM</span>
-              <span className="col-plan">BASIC</span>
-            </div>
-
-            <div className="features-list">
-              <div className="feature-row">
-                <span className="feature-name">
-                  {language === "tl" ? "Plant Identifier (Pagtukoy ng Halaman)" : "Plant Identifier"}
-                </span>
-                <span className="check premium-check">✓</span>
-                <span className="check">✓</span>
-              </div>
-              <div className="feature-row">
-                <span className="feature-name">
-                  {language === "tl" ? "Suriin ang Kondisyon ng Ilaw" : "Check Light Conditions"}
-                </span>
-                <span className="check premium-check">✓</span>
-                <span className="dash">-</span>
-              </div>
-              <div className="feature-row">
-                <span className="feature-name">
-                  {language === "tl" ? "Walang Hanggang Pagsusuri" : "Limitless Diagnosing"}
-                </span>
-                <span className="check premium-check">✓</span>
-                <span className="dash">-</span>
-              </div>
-              <div className="feature-row">
-                <span className="feature-name">
-                  {language === "tl" ? "VIP Customer Support" : "VIP Customer Support"}
-                </span>
-                <span className="check premium-check">✓</span>
-                <span className="dash">-</span>
-              </div>
-              <div className="feature-row">
-                <span className="feature-name">
-                  {language === "tl" ? "Alisin ang mga Ads" : "Remove Ads"}
-                </span>
-                <span className="check premium-check">✓</span>
-                <span className="dash">-</span>
-              </div>
-            </div>
-
-            <div className="paywall-footer">
-              <p className="trial-price">
-                {language === "tl"
-                  ? "₱500.00/linggo pagkatapos ng LIBRENG 3-araw na trial"
-                  : "₱500.00/week after FREE 3-day trial"}
-              </p>
-
-              <button
-                className="pill-btn pill-primary full-width"
-                onClick={() => setShowLogin(true)}
-              >
-                {language === "tl" ? "SIMULAN ANG LIBRENG TRIAL" : "START FREE TRIAL"}
-              </button>
-
-              <p className="terms-text">
-                {language === "tl"
-                  ? "Sa pagpapatuloy, sumasang-ayon ka sa aming Mga Tuntunin at Patakaran sa Privacy. Sisingilin ang subscription pagkatapos ng trial at kusang mag-a-renew. Maaaring mag-cancel anumang oras bago matapos ang trial para maiwasan ang bayad."
-                  : "By continuing you agree to our Terms and Privacy policies. Subscription is billed after the trial ends and will auto-renew. Cancel subscription anytime before trial ends to avoid charges."}
-              </p>
-            </div>
-          </div>
-        </section>
-      ) : (
-        /* 5. ONBOARDING SLIDES */
-        <section className="onboarding">
-          <div className="content">
-            <div className="scanner-stage">
-              <div
-                className="visual-card"
-                style={{ background: slides[currentSlide].accentBg }}
-              >
-                <Image
-                  src={slides[currentSlide].image}
-                  alt="HYDRA illustration"
-                  width={150}
-                  height={150}
-                  style={{ objectFit: "contain" }}
-                />
-              </div>
-
-              {isScanning && (
-                <div className="scan-overlay" aria-hidden="true">
-                  <span className="corner tl" />
-                  <span className="corner tr" />
-                  <span className="corner bl" />
-                  <span className="corner br" />
-                  <div className="scan-beam" />
-                </div>
-              )}
-            </div>
-
-            <div className="slide-copy" key={`${currentSlide}-${isScanning}`}>
-              <h1>
-                {isScanning
-                  ? language === "tl"
-                    ? "Sinusuri ang Sistema..."
-                    : "Syncing System..."
-                  : currentSlide === 0
-                    ? language === "tl"
-                      ? `${slides[currentSlide].titleTl}, ${name.trim()}!`
-                      : `${slides[currentSlide].title}, ${name.trim()}!`
-                    : language === "tl"
-                      ? slides[currentSlide].titleTl
-                      : slides[currentSlide].title}
-              </h1>
-
-              <p>
-                {isScanning
-                  ? language === "tl"
-                    ? "Inihahanda ang iyong smart hydroponic dashboard..."
-                    : "Calibrating your smart hydroponic sensors..."
-                  : language === "tl"
-                    ? slides[currentSlide].descriptionTl
-                    : slides[currentSlide].description}
-              </p>
-            </div>
-
-            <div className="dots">
-              {slides.map((_, index) => (
-                <span
-                  key={index}
-                  className={index === currentSlide ? "active" : ""}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="bottom-nav">
-            {currentSlide === 0 && !isScanning ? (
-              <button
-                className="pill-btn pill-primary full-width"
-                onClick={handleNextSlide}
-              >
-                {language === "tl" ? "Suriin at Magsimula" : "Scan & Begin"}
-              </button>
-            ) : (
-              <div className="pill-row">
-                <button
-                  className="pill-btn pill-secondary"
-                  onClick={handlePrevSlide}
-                >
-                  {language === "tl" ? "Nakaraan" : "Previous"}
-                </button>
-                <button
-                  className="pill-btn pill-primary"
-                  onClick={handleNextSlide}
-                  disabled={isScanning}
-                >
-                  {isScanning
-                    ? language === "tl"
-                      ? "Susunod"
-                      : "Next"
-                    : currentSlide === slides.length - 1
-                      ? language === "tl"
-                        ? "Mag-subscribe"
-                        : "Continue"
-                      : language === "tl"
-                        ? "Susunod"
-                        : "Next"}
-                </button>
-              </div>
-            )}
-          </div>
-        </section>
-      )}
+      ) : null}
 
       <style jsx global>{`
         * {

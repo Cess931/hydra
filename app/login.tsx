@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import createHydra from "../create hydra.png";
+import hydraLogo from "../hydralogo.png";
 import hydroponicBackground from "../Hydroponic.png";
-import signInHydra from "../sign in hydra.png";
 import {
   ResponsiveContainer,
   AreaChart,
@@ -35,6 +34,7 @@ import {
   EyeOff,
   Search,
   Sparkles,
+  Mail,
 } from "lucide-react";
 
 type DashboardTab = "home" | "analytics" | "cameras" | "alerts" | "profile";
@@ -61,6 +61,8 @@ function getTimeBasedGreeting(language: Language) {
 
   return `Good ${period}`;
 }
+
+export const SESSION_KEY = "hydra-session";
 
 type UserData = {
   name: string;
@@ -183,6 +185,18 @@ const INITIAL_HISTORICAL: HistoricalDataPoint[] = [
   { time: "8 PM", pH: 5.8, temp: 24.5, EC: 1.2 },
 ];
 
+function loadSession(): {
+  user?: UserData;
+  tab?: DashboardTab;
+  subTab?: AnalyticsSubTab;
+} | null {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
 export default function App({
   language,
   initialName,
@@ -190,10 +204,13 @@ export default function App({
   language: Language;
   initialName: string;
 }) {
-  const [currentUser, setCurrentUser] = useState<UserData | null>(null);
-  const [activeTab, setActiveTab] = useState<DashboardTab>("home");
-  const [analyticsSubTab, setAnalyticsSubTab] =
-    useState<AnalyticsSubTab>("overview");
+  // Restore the signed-in user and the screen they were on after a reload
+  const [saved] = useState(loadSession);
+  const [currentUser, setCurrentUser] = useState<UserData | null>(saved?.user ?? null);
+  const [activeTab, setActiveTab] = useState<DashboardTab>(saved?.tab ?? "home");
+  const [analyticsSubTab, setAnalyticsSubTab] = useState<AnalyticsSubTab>(
+    saved?.subTab ?? "overview",
+  );
 
   // Real-time telemetry state
   const [telemetry, setTelemetry] = useState<Telemetry>({
@@ -202,6 +219,22 @@ export default function App({
     ec: 1.2,
     waterLevel: 78,
   });
+
+  // Remember where the user is
+  useEffect(() => {
+    try {
+      if (currentUser) {
+        localStorage.setItem(
+          SESSION_KEY,
+          JSON.stringify({ user: currentUser, tab: activeTab, subTab: analyticsSubTab }),
+        );
+      } else {
+        localStorage.removeItem(SESSION_KEY);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [currentUser, activeTab, analyticsSubTab]);
 
   const [chartData, setChartData] = useState(INITIAL_HISTORICAL);
   const [lastUpdated, setLastUpdated] = useState(new Date().toLocaleTimeString());
@@ -260,7 +293,8 @@ export default function App({
   return (
     <div className="min-h-screen bg-[#00171f] text-slate-100 flex justify-center selection:bg-[#20e5dc] selection:text-black font-sans">
       {/* Mobile Shell Frame */}
-      <div className="w-full max-w-md bg-linear-to-b from-[#00212b] via-[#001b24] to-[#001219] flex flex-col min-h-screen relative shadow-2xl border-x border-[#00e5f0]/15 pb-20">
+      <div className="w-full max-w-md lg:max-w-none bg-linear-to-b from-[#00212b] via-[#001b24] to-[#001219] flex flex-col lg:flex-row min-h-screen relative shadow-2xl border-x lg:border-x-0 border-[#00e5f0]/15 pb-20 lg:pb-0">
+        <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
         <div className="px-6 pt-3 pb-1 flex justify-between items-center text-xs font-semibold text-[#82b8c2] tracking-wider border-b border-white/5">
@@ -276,7 +310,7 @@ export default function App({
         </div>
 
         {/* Content Views */}
-        <main className="flex-1 px-4 py-3 overflow-y-auto">
+        <main className="flex-1 px-4 py-3 lg:px-10 lg:py-8 w-full lg:max-w-6xl lg:mx-auto overflow-y-auto">
           {activeTab === "home" && (
             <HomeView
               user={currentUser}
@@ -297,15 +331,22 @@ export default function App({
 
           {activeTab === "cameras" && <CameraView />}
 
-          {activeTab === "alerts" && <AlertsView />}
+          {activeTab === "alerts" && <AlertsView user={currentUser} />}
 
           {activeTab === "profile" && (
             <ProfileView user={currentUser} onLogout={handleLogout} />
           )}
         </main>
+        </div>
 
-        {/* Bottom Navigation Bar */}
-        <nav className="fixed bottom-0 max-w-md w-full bg-[#001f28]/95 backdrop-blur-xl border-t border-[#00e5f0]/20 px-3 py-2 flex justify-around items-center z-50">
+        {/* Bottom Navigation Bar (left sidebar on desktop) */}
+        <nav className="fixed bottom-0 max-w-md w-full bg-[#001f28]/95 backdrop-blur-xl border-t border-[#00e5f0]/20 px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-6 lg:border-t-0 lg:border-r">
+          <div className="hidden lg:flex items-center gap-2 px-3 pb-6 mb-2 border-b border-white/5">
+            <HydroLogo size={28} />
+            <span className="text-xl font-bold tracking-tight text-white">
+              Hydro<span className="text-[#20e5dc]">Sense</span>
+            </span>
+          </div>
           <NavItem
             icon={<Home className="w-5 h-5" />}
             label="Home"
@@ -320,7 +361,7 @@ export default function App({
           />
           <NavItem
             icon={<Camera className="w-5 h-5" />}
-            label="Cameras"
+            label="Plant Monitoring"
             active={activeTab === "cameras"}
             onClick={() => setActiveTab("cameras")}
           />
@@ -478,15 +519,16 @@ function AuthScreen({
         {/* Brand */}
         <div className="auth-brand flex flex-col items-center text-center mb-6">
           <Image
-            src={mode === "signin" ? signInHydra : createHydra}
+            src={hydraLogo}
             alt={mode === "signin" ? "Hydra sign in" : "Hydra create account"}
             width={96}
             height={96}
             className="auth-brand-image object-contain"
           />
           <h1 className="m-0 text-3xl font-bold tracking-tight text-[#00212b] mt-2">
-            {language === "tl" ? "Kumusta" : "Hello"},{" "}
-            {initialName.trim()}!
+            {initialName.trim()
+              ? `${language === "tl" ? "Kumusta" : "Hello"}, ${initialName.trim()}!`
+              : language === "tl" ? "Maligayang pagdating!" : "Welcome!"}
           </h1>
           <p className="auth-brand-subtitle mt-1 text-xs text-slate-600">
             {copy.subtitle}
@@ -752,7 +794,7 @@ function HomeView({
         <img
           src="https://images.unsplash.com/photo-1558449028-b53a39d100fc?auto=format&fit=crop&w=800&q=80"
           alt="Hydroponic Crops"
-          className="w-full h-32 object-cover transition-transform duration-500 group-hover:scale-105"
+          className="w-full h-32 lg:h-56 object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-linear-to-t from-[#00171f] via-transparent to-transparent" />
         <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center">
@@ -766,8 +808,8 @@ function HomeView({
         </div>
       </div>
 
-      {/* Sensor Grid (2x2) */}
-      <div className="grid grid-cols-2 gap-3">
+      {/* Sensor Grid (2x2, 4 across on desktop) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {/* pH Card */}
         <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
           <div className="flex items-center gap-2 mb-1">
@@ -1038,12 +1080,12 @@ function AnalyticsView({
 // CAMERA STREAM VIEW
 // ============================================================================
 function CameraView() {
-  const [activeCam, setActiveCam] = useState("Main Channel A");
+  const activeCam = "Main Channel A";
 
   return (
     <div className="space-y-4 animate-fadeIn">
       <div className="flex justify-between items-center py-2">
-        <h2 className="text-lg font-bold text-white">Live System Cameras</h2>
+        <h2 className="text-lg font-bold text-white">Plant Monitoring</h2>
         <span className="flex items-center gap-1.5 text-[11px] text-[#10DDA0]">
           <span className="w-2 h-2 rounded-full bg-[#10DDA0] animate-ping" />
           24 FPS Stream
@@ -1053,9 +1095,9 @@ function CameraView() {
       {/* Main Video Viewport */}
       <div className="relative rounded-2xl overflow-hidden border border-[#00e5f0]/30 shadow-xl bg-black">
         <img
-          src="https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?auto=format&fit=crop&w=800&q=80"
+          src="https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?auto=format&fit=crop&w=1600&q=80"
           alt="Hydroponics Camera Stream"
-          className="w-full h-56 object-cover opacity-90"
+          className="w-full h-80 sm:h-96 lg:h-auto lg:aspect-video lg:max-h-[75vh] object-cover opacity-90"
         />
 
         {/* Camera Overlay HUD */}
@@ -1081,26 +1123,6 @@ function CameraView() {
           </button>
         </div>
       </div>
-
-      {/* Camera Selection Grid */}
-      <div className="grid grid-cols-2 gap-2">
-        {["Main Channel A", "Root System Cam", "Reservoir Tank", "Nursery Bay"].map((cam) => (
-          <button
-            key={cam}
-            onClick={() => setActiveCam(cam)}
-            className={`p-3 rounded-xl border text-left text-xs font-semibold transition ${
-              activeCam === cam
-                ? "bg-[#003847] border-[#10DDA0] text-white shadow-[0_0_10px_rgba(16,221,160,0.3)]"
-                : "bg-[#00212b]/60 border-white/10 text-teal-200/70 hover:bg-[#00212b]"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-[#00E5F0]" />
-              <span>{cam}</span>
-            </div>
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -1108,7 +1130,30 @@ function CameraView() {
 // ============================================================================
 // ALERTS & NOTIFICATIONS VIEW
 // ============================================================================
-function AlertsView() {
+function AlertsView({ user }: { user: UserData }) {
+  const [sendState, setSendState] = useState<
+    Record<number, { status: "sending" | "sent" | "error"; message?: string }>
+  >({});
+
+  async function sendAlert(item: { id: number; title: string; desc: string; time: string; type: string }) {
+    setSendState((prev) => ({ ...prev, [item.id]: { status: "sending" } }));
+    try {
+      const res = await fetch("/api/send-alert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: user.email, name: user.name, ...item }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to send email.");
+      setSendState((prev) => ({ ...prev, [item.id]: { status: "sent" } }));
+    } catch (err) {
+      setSendState((prev) => ({
+        ...prev,
+        [item.id]: { status: "error", message: err instanceof Error ? err.message : "Failed to send email." },
+      }));
+    }
+  }
+
   const alerts = [
     {
       id: 1,
@@ -1165,6 +1210,26 @@ function AlertsView() {
                 <span className="text-[10px] text-teal-200/50">{item.time}</span>
               </div>
               <p className="text-xs text-teal-100/80 mt-1 leading-relaxed">{item.desc}</p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => sendAlert(item)}
+                  disabled={sendState[item.id]?.status === "sending"}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10DDA0] text-[#00382e] text-xs font-bold hover:bg-[#00F5B5] disabled:opacity-60 disabled:cursor-wait transition"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  {sendState[item.id]?.status === "sending"
+                    ? "Sending..."
+                    : sendState[item.id]?.status === "sent"
+                      ? "Resend"
+                      : "Send"}
+                </button>
+                {sendState[item.id]?.status === "sent" && (
+                  <span className="text-[11px] text-[#10DDA0]">Sent to {user.email}</span>
+                )}
+                {sendState[item.id]?.status === "error" && (
+                  <span className="text-[11px] text-red-400">{sendState[item.id]?.message}</span>
+                )}
+              </div>
             </div>
           </div>
         ))}
@@ -1257,8 +1322,8 @@ function NavItem({
   return (
     <button
       onClick={onClick}
-      className={`relative flex flex-col items-center gap-1 transition ${
-        active ? "text-[#10DDA0]" : "text-teal-200/50 hover:text-teal-200"
+      className={`relative flex flex-col items-center gap-1 transition lg:flex-row lg:gap-3 lg:px-3 lg:py-2.5 lg:rounded-xl ${
+        active ? "text-[#10DDA0] lg:bg-[#10DDA0]/10" : "text-teal-200/50 hover:text-teal-200 lg:hover:bg-white/5"
       }`}
     >
       <div className="relative">
@@ -1269,9 +1334,9 @@ function NavItem({
           </span>
         )}
       </div>
-      <span className="text-[10px] font-medium">{label}</span>
+      <span className="text-[10px] lg:text-sm font-medium">{label}</span>
       {active && (
-        <span className="w-1 h-1 rounded-full bg-[#10DDA0] absolute -bottom-1" />
+        <span className="w-1 h-1 rounded-full bg-[#10DDA0] absolute -bottom-1 lg:hidden" />
       )}
     </button>
   );
