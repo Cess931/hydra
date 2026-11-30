@@ -193,7 +193,7 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
 
           {!configured && (
             <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-              ADMIN_PASSWORD is not set in .env.local. Add it and restart the server.
+              Admin login is not set up on this server. Add the Supabase keys (or ADMIN_PASSWORD) to the environment and restart.
             </div>
           )}
           {error && (

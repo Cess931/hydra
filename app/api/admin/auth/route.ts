@@ -19,14 +19,14 @@ export async function GET() {
 export async function POST(request: Request) {
   if (!adminPasswordConfigured()) {
     return NextResponse.json(
-      { error: "ADMIN_PASSWORD is not set in .env.local." },
+      { error: "Admin login isn't set up: connect Supabase (SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY) or set ADMIN_PASSWORD." },
       { status: 500 },
     );
   }
   const { username, password } = await request
     .json()
     .catch(() => ({ username: "", password: "" }));
-  if (!checkCredentials(String(username ?? ""), String(password ?? ""))) {
+  if (!(await checkCredentials(String(username ?? ""), String(password ?? "")))) {
     return NextResponse.json({ error: "Incorrect username or password." }, { status: 401 });
   }
   const res = NextResponse.json({ authed: true });

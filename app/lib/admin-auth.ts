@@ -1,6 +1,9 @@
-// Admin session helpers (server only)
-import { createHmac, timingSafeEqual } from "crypto";
+// Admin accounts + sessions (server only).
+// Accounts live in the Supabase table "admins" (password stored as a scrypt hash).
+// Fallback when Supabase isn't configured: ADMIN_USERNAME / ADMIN_PASSWORD in .env.local.
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
+import { db } from "./supabase";
 
 export const ADMIN_COOKIE = "hydra-admin";
 
@@ -14,11 +17,45 @@ function safeEqual(a: string, b: string) {
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-export function adminPasswordConfigured() {
-  return Boolean(process.env.ADMIN_PASSWORD);
+/** Secret used to sign admin session cookies */
+function sessionSecret(): string | null {
+  if (process.env.ADMIN_SESSION_SECRET) return process.env.ADMIN_SESSION_SECRET;
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return createHash("sha256").update("hydra-admin-session:" + process.env.SUPABASE_SERVICE_ROLE_KEY).digest("hex");
+  }
+  return process.env.ADMIN_PASSWORD || null;
 }
 
-export function checkCredentials(username: string, password: string) {
+/** Can admins sign in at all on this server? */
+export function adminPasswordConfigured() {
+  return Boolean(db() || process.env.ADMIN_PASSWORD);
+}
+
+/** "scrypt$N$salt$hash" */
+export function hashPassword(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  const hash = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return `scrypt$16384$${salt}$${hash}`;
+}
+
+function verifyPassword(password: string, stored: string) {
+  const [algo, n, salt, hash] = stored.split("$");
+  if (algo !== "scrypt" || !salt || !hash) return false;
+  const test = scryptSync(password, salt, 64, { N: Number(n) || 16384, r: 8, p: 1 }).toString("hex");
+  return safeEqual(test, hash);
+}
+
+export async function checkCredentials(username: string, password: string): Promise<boolean> {
+  const sb = db();
+  if (sb) {
+    const { data, error } = await sb
+      .from("admins")
+      .select("password_hash")
+      .eq("username", username.trim().toLowerCase())
+      .maybeSingle();
+    if (!error && data?.password_hash) return verifyPassword(password, data.password_hash);
+    // table missing / no such admin: fall through to .env admin (if any)
+  }
   const expected = process.env.ADMIN_PASSWORD;
   if (!expected) return false;
   const expectedUser = process.env.ADMIN_USERNAME || "admin";
@@ -29,13 +66,14 @@ export function checkCredentials(username: string, password: string) {
 
 /** Token valid for 12 hours: "<expiry>.<signature>" */
 export function createToken() {
-  const secret = process.env.ADMIN_PASSWORD as string;
+  const secret = sessionSecret();
+  if (!secret) throw new Error("No admin session secret configured");
   const expires = String(Date.now() + 12 * 60 * 60 * 1000);
   return `${expires}.${sign(expires, secret)}`;
 }
 
 export async function isAdmin() {
-  const secret = process.env.ADMIN_PASSWORD;
+  const secret = sessionSecret();
   if (!secret) return false;
   const token = (await cookies()).get(ADMIN_COOKIE)?.value ?? "";
   const [expires, signature] = token.split(".");
