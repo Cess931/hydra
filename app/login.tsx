@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import hydraLogo from "../hydralogo.png";
+import QrScanner from "./qr-scanner";
+import PlantCamera from "./plant-camera";
+import LeafHealth from "./leaf-health";
+import SavedSnapshots from "./saved-snapshots";
+import ReportsView from "./reports-view";
 import hydroponicBackground from "../Hydroponic.png";
 import {
   ResponsiveContainer,
@@ -35,9 +41,11 @@ import {
   Search,
   Sparkles,
   Mail,
+  Settings,
+  FileText,
 } from "lucide-react";
 
-type DashboardTab = "home" | "analytics" | "cameras" | "alerts" | "profile";
+type DashboardTab = "home" | "analytics" | "cameras" | "alerts" | "reports" | "profile" | "settings";
 type AnalyticsSubTab = "overview" | "plant" | "water";
 type Language = "en" | "tl";
 
@@ -271,8 +279,9 @@ export default function App({
   }, [currentUser]);
 
   // Auth Submit Handlers
-  const handleLoginSuccess = (userData: UserData) => {
+  const handleLoginSuccess = (userData: UserData, startTab: DashboardTab = "home") => {
     setCurrentUser(userData);
+    setActiveTab(startTab);
   };
 
   const handleLogout = () => {
@@ -317,6 +326,7 @@ export default function App({
               telemetry={telemetry}
               language={language}
               onNavigateAnalytics={() => setActiveTab("analytics")}
+              onOpenSettings={() => setActiveTab("settings")}
             />
           )}
 
@@ -326,12 +336,23 @@ export default function App({
               chartData={chartData}
               subTab={analyticsSubTab}
               setSubTab={setAnalyticsSubTab}
+              user={currentUser}
             />
           )}
 
-          {activeTab === "cameras" && <CameraView />}
+          {activeTab === "cameras" && <CameraView systemId={currentUser.systemId} />}
 
           {activeTab === "alerts" && <AlertsView user={currentUser} />}
+
+          {activeTab === "reports" && (
+            <ReportsView
+              user={currentUser}
+              sensors={telemetry}
+              sensorHistory={chartData.map((p) => ({ time: p.time, pH: p.pH, temp: p.temp, ec: p.EC }))}
+            />
+          )}
+
+          {activeTab === "settings" && <SettingsView user={currentUser} onLogout={handleLogout} />}
 
           {activeTab === "profile" && (
             <ProfileView user={currentUser} onLogout={handleLogout} />
@@ -340,12 +361,20 @@ export default function App({
         </div>
 
         {/* Bottom Navigation Bar (left sidebar on desktop) */}
-        <nav className="fixed bottom-0 max-w-md w-full bg-[#001f28]/95 backdrop-blur-xl border-t border-[#00e5f0]/20 px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-6 lg:border-t-0 lg:border-r">
-          <div className="hidden lg:flex items-center gap-2 px-3 pb-6 mb-2 border-b border-white/5">
-            <HydroLogo size={28} />
-            <span className="text-xl font-bold tracking-tight text-white">
-              Hydro<span className="text-[#20e5dc]">Sense</span>
-            </span>
+        <nav className="fixed bottom-0 max-w-md w-full bg-[#001f28]/95 backdrop-blur-xl border-t border-[#00e5f0]/20 px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:border-r lg:border-[#00e5f0]/10 lg:bg-[#001a22]">
+          {/* Brand */}
+          <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-3 border-b border-white/5">
+            <HydroLogo size={30} />
+            <div className="leading-tight">
+              <div className="text-lg font-bold tracking-tight text-white">
+                Hydro<span className="text-[#20e5dc]">Sense</span>
+              </div>
+              <div className="text-[10px] uppercase tracking-[0.18em] text-teal-200/40">Smart Hydroponics</div>
+            </div>
+          </div>
+
+          <div className="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/35">
+            Menu
           </div>
           <NavItem
             icon={<Home className="w-5 h-5" />}
@@ -372,12 +401,63 @@ export default function App({
             onClick={() => setActiveTab("alerts")}
             badge={2}
           />
+          <div className="hidden lg:block">
+            <NavItem
+              icon={<FileText className="w-5 h-5" />}
+              label="Reports"
+              active={activeTab === "reports"}
+              onClick={() => setActiveTab("reports")}
+            />
+          </div>
+
+          <div className="hidden lg:block px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/35">
+            Account
+          </div>
           <NavItem
             icon={<User className="w-5 h-5" />}
             label="Profile"
             active={activeTab === "profile"}
             onClick={() => setActiveTab("profile")}
           />
+          <div className="hidden lg:block">
+            <NavItem
+              icon={<Settings className="w-5 h-5" />}
+              label="Settings"
+              active={activeTab === "settings"}
+              onClick={() => setActiveTab("settings")}
+            />
+          </div>
+
+          {/* System status + user card (desktop) */}
+          <div className="hidden lg:flex flex-col gap-3 mt-auto pt-4">
+            <div className="p-3 rounded-xl bg-[#10DDA0]/8 border border-[#10DDA0]/20">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#10DDA0]">
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10DDA0] opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10DDA0]" />
+                </span>
+                System online
+              </div>
+              <div className="mt-1 text-[11px] text-teal-200/50">Updated {lastUpdated}</div>
+            </div>
+            <div className="flex items-center gap-3 p-2 rounded-xl border border-white/5 bg-white/3">
+              <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-sm font-bold flex items-center justify-center shrink-0">
+                {currentUser.name.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-semibold text-white truncate">{currentUser.name}</div>
+                <div className="text-[11px] text-teal-200/50 truncate">{currentUser.systemId}</div>
+              </div>
+              <button
+                onClick={handleLogout}
+                className="p-2 rounded-lg text-teal-200/50 hover:text-red-300 hover:bg-red-500/10 transition"
+                aria-label="Log out"
+                title="Log out"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
         </nav>
       </div>
     </div>
@@ -394,7 +474,7 @@ function AuthScreen({
 }: {
   language: Language;
   initialName: string;
-  onLogin: (user: UserData) => void;
+  onLogin: (user: UserData, startTab?: DashboardTab) => void;
 }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [showPassword, setShowPassword] = useState(false);
@@ -469,6 +549,29 @@ function AuthScreen({
           includesUppercase: "Includes an uppercase letter",
         };
 
+  const [useEmailLogin, setUseEmailLogin] = useState(false);
+
+  const [qrError, setQrError] = useState("");
+  const [scannerKey, setScannerKey] = useState(0);
+
+  // Verify the scanned QR badge against the farmer accounts
+  async function handleQrScan(text: string) {
+    setQrError("");
+    try {
+      const res = await fetch("/api/qr-login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.user) throw new Error(data.error || "Sign in failed.");
+      onLogin(data.user, "cameras"); // QR badge opens Plant Monitoring
+    } catch (err) {
+      setQrError(err instanceof Error ? err.message : "Sign in failed.");
+      setScannerKey((k) => k + 1); // reset the scanner so they can try again
+    }
+  }
+
   function changeMode(newMode: "signin" | "signup") {
     setMode(newMode);
     setPassword("");
@@ -536,6 +639,20 @@ function AuthScreen({
         </div>
 
         {/* Card */}
+        {!useEmailLogin ? (
+        <section className="qr-card w-full p-6 bg-white border border-slate-200 shadow-xl">
+          <h2 className="m-0 text-center text-2xl font-bold text-[#00212b] mb-1">Scan to Sign In</h2>
+          <p className="m-0 text-center text-xs text-slate-600 mb-5">
+            Scan your HydroSense QR badge or upload a photo of it
+          </p>
+          {qrError && (
+            <div className="mb-4 p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs text-center">
+              {qrError}
+            </div>
+          )}
+          <QrScanner key={scannerKey} onScan={handleQrScan} />
+        </section>
+        ) : (
         <section className="auth-card w-full p-6 rounded-3xl border border-[#9afff1]/55 bg-linear-to-br from-[#6fff55]/25 via-[#155b6c]/75 to-[#002432]/90 backdrop-blur-xl shadow-[0_0_25px_rgba(0,255,213,0.12)]">
           <h2 className="m-0 text-center text-2xl font-bold text-white mb-1">
             {mode === "signin" ? copy.welcomeBack : copy.createAccount}
@@ -673,7 +790,17 @@ function AuthScreen({
               {mode === "signin" ? copy.switchToSignUp : copy.switchToSignIn}
             </button>
           </p>
+          <p className="mt-3 text-center text-xs">
+            <button
+              type="button"
+              className="border-none bg-transparent text-[#23e7d0] font-bold cursor-pointer hover:underline"
+              onClick={() => setUseEmailLogin(false)}
+            >
+              Scan QR badge instead
+            </button>
+          </p>
         </section>
+        )}
       </div>
       <style jsx global>{`
         .auth-screen {
@@ -746,17 +873,23 @@ function HomeView({
   telemetry,
   language,
   onNavigateAnalytics,
+  onOpenSettings,
 }: {
   user: UserData;
   telemetry: Telemetry;
   language: Language;
   onNavigateAnalytics: () => void;
+  onOpenSettings: () => void;
 }) {
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Brand Header */}
       <div className="flex justify-between items-center py-2">
-        <button className="p-2 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10">
+        <button
+          onClick={onOpenSettings}
+          aria-label="Settings"
+          className="p-2 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10"
+        >
           <Sliders className="w-5 h-5" />
         </button>
 
@@ -911,7 +1044,9 @@ function AnalyticsView({
   chartData,
   subTab,
   setSubTab,
+  user,
 }: {
+  user: UserData;
   telemetry: Telemetry;
   chartData: HistoricalDataPoint[];
   subTab: AnalyticsSubTab;
@@ -1023,35 +1158,11 @@ function AnalyticsView({
         </div>
       </div>
 
-      {/* AI Analysis Result Card */}
-      <div className="p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg">
-        <div className="flex items-center gap-2 mb-3">
-          <Sparkles className="w-4 h-4 text-[#10DDA0]" />
-          <h3 className="text-xs font-bold text-white tracking-wide">AI Analysis Result</h3>
-        </div>
+      {/* AI Leaf Dryness Analysis */}
+      <LeafHealth user={user} sensors={telemetry} />
 
-        <div className="flex items-center justify-between p-3 rounded-xl bg-black/20 border border-white/5">
-          <div className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#10DDA0]/60 shrink-0">
-            <img
-              src="https://images.unsplash.com/photo-1622206151226-18ca2c9ab4a1?auto=format&fit=crop&w=200&q=80"
-              alt="Leaf AI Grid"
-              className="w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 border-2 border-[#10DDA0] rounded-xl opacity-80" />
-          </div>
-
-          <div className="flex-1 ml-4">
-            <div className="text-xs text-teal-200/80 font-medium">Leaf Analysis</div>
-            <div className="flex items-center gap-1.5 text-base font-bold text-[#10DDA0] mt-0.5">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Healthy</span>
-            </div>
-            <div className="text-[11px] text-teal-100/70 mt-1">Confidence: 98%</div>
-          </div>
-
-          <ChevronRight className="w-5 h-5 text-teal-300" />
-        </div>
-      </div>
+      {/* Snapshot AI pictures saved to this account */}
+      <SavedSnapshots systemId={user.systemId} />
 
       {/* Anomaly Detection Card */}
       <div className="p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg">
@@ -1079,50 +1190,14 @@ function AnalyticsView({
 // ============================================================================
 // CAMERA STREAM VIEW
 // ============================================================================
-function CameraView() {
-  const activeCam = "Main Channel A";
-
+function CameraView({ systemId }: { systemId: string }) {
   return (
     <div className="space-y-4 animate-fadeIn">
       <div className="flex justify-between items-center py-2">
         <h2 className="text-lg font-bold text-white">Plant Monitoring</h2>
-        <span className="flex items-center gap-1.5 text-[11px] text-[#10DDA0]">
-          <span className="w-2 h-2 rounded-full bg-[#10DDA0] animate-ping" />
-          24 FPS Stream
-        </span>
+        <span className="text-[11px] text-teal-200/60">Live camera</span>
       </div>
-
-      {/* Main Video Viewport */}
-      <div className="relative rounded-2xl overflow-hidden border border-[#00e5f0]/30 shadow-xl bg-black">
-        <img
-          src="https://images.unsplash.com/photo-1585320806297-9794b3e4eeae?auto=format&fit=crop&w=1600&q=80"
-          alt="Hydroponics Camera Stream"
-          className="w-full h-80 sm:h-96 lg:h-auto lg:aspect-video lg:max-h-[75vh] object-cover opacity-90"
-        />
-
-        {/* Camera Overlay HUD */}
-        <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-[10px] font-mono text-teal-200">
-          CAM 01: {activeCam.toUpperCase()}
-        </div>
-
-        <div className="absolute top-3 right-3 bg-red-600/80 text-white text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">
-          LIVE
-        </div>
-
-        {/* AI Overlay Box */}
-        <div className="absolute inset-[25%] border-2 border-[#10DDA0] rounded-lg border-dashed flex items-start justify-end p-1">
-          <span className="bg-[#10DDA0] text-[#002e23] font-bold text-[9px] px-1.5 py-0.5 rounded">
-            Lettuce Bed A (98%)
-          </span>
-        </div>
-
-        <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center text-xs text-slate-300">
-          <span className="bg-black/60 px-2 py-1 rounded backdrop-blur-sm">Resolution: 1080p</span>
-          <button className="bg-[#10DDA0] text-[#00382e] font-bold px-3 py-1 rounded-lg text-xs hover:bg-[#00F5B5]">
-            Snapshot AI
-          </button>
-        </div>
-      </div>
+      <PlantCamera systemId={systemId} />
     </div>
   );
 }
@@ -1141,11 +1216,11 @@ function AlertsView({ user }: { user: UserData }) {
       const res = await fetch("/api/send-alert", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ to: user.email, name: user.name, ...item }),
+        body: JSON.stringify({ systemId: user.systemId, ...item }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Failed to send email.");
-      setSendState((prev) => ({ ...prev, [item.id]: { status: "sent" } }));
+      setSendState((prev) => ({ ...prev, [item.id]: { status: "sent", message: data.to } }));
     } catch (err) {
       setSendState((prev) => ({
         ...prev,
@@ -1224,7 +1299,7 @@ function AlertsView({ user }: { user: UserData }) {
                       : "Send"}
                 </button>
                 {sendState[item.id]?.status === "sent" && (
-                  <span className="text-[11px] text-[#10DDA0]">Sent to {user.email}</span>
+                  <span className="text-[11px] text-[#10DDA0]">Sent to {sendState[item.id]?.message || user.email}</span>
                 )}
                 {sendState[item.id]?.status === "error" && (
                   <span className="text-[11px] text-red-400">{sendState[item.id]?.message}</span>
@@ -1234,6 +1309,212 @@ function AlertsView({ user }: { user: UserData }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// SETTINGS VIEW
+// ============================================================================
+const SETTINGS_KEY = "hydra-settings";
+
+type AppSettings = {
+  emailAlerts: boolean;
+  warningsOnly: boolean;
+  alertSound: boolean;
+  tempUnit: "C" | "F";
+  refreshSeconds: number;
+};
+
+const DEFAULT_SETTINGS: AppSettings = {
+  emailAlerts: true,
+  warningsOnly: false,
+  alertSound: true,
+  tempUnit: "C",
+  refreshSeconds: 3,
+};
+
+function loadSettings(): AppSettings {
+  try {
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}") };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void }) {
+  const [settings, setSettings] = useState<AppSettings>(loadSettings);
+  const [saved, setSaved] = useState(false);
+
+  function update<K extends keyof AppSettings>(key: K, value: AppSettings[K]) {
+    setSettings((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1500);
+  }
+
+  const section = "rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/20 backdrop-blur-md overflow-hidden";
+  const row = "flex items-center justify-between gap-4 px-4 py-3.5";
+
+  return (
+    <div className="space-y-4 animate-fadeIn max-w-3xl">
+      <div className="flex justify-between items-center py-2">
+        <div>
+          <h2 className="text-lg font-bold text-white">Settings</h2>
+          <p className="text-xs text-teal-200/60">Manage your account and app preferences.</p>
+        </div>
+        <span className={`text-[11px] text-[#10DDA0] transition-opacity ${saved ? "opacity-100" : "opacity-0"}`}>
+          Saved
+        </span>
+      </div>
+
+      {/* Account */}
+      <div className={section}>
+        <div className="px-4 pt-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40">Account</div>
+        <div className="px-4 pb-4 flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-xl font-bold flex items-center justify-center">
+            {user.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="text-base font-bold text-white truncate">{user.name}</div>
+            <div className="text-xs text-teal-100/70 truncate">{user.email}</div>
+            <div className="mt-1 flex gap-1.5">
+              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] text-teal-100/70">{user.role}</span>
+              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-teal-100/70">{user.systemId}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Notifications */}
+      <div className={section}>
+        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40">Notifications</div>
+        <div className="divide-y divide-white/5">
+          <SettingToggle
+            className={row}
+            title="Email alerts"
+            desc={`Receive system alerts at ${user.email}`}
+            checked={settings.emailAlerts}
+            onChange={(v) => update("emailAlerts", v)}
+          />
+          <SettingToggle
+            className={row}
+            title="Warnings only"
+            desc="Only notify me when action is needed"
+            checked={settings.warningsOnly}
+            onChange={(v) => update("warningsOnly", v)}
+          />
+          <SettingToggle
+            className={row}
+            title="Alert sound"
+            desc="Play a sound for new alerts"
+            checked={settings.alertSound}
+            onChange={(v) => update("alertSound", v)}
+          />
+        </div>
+      </div>
+
+      {/* Display */}
+      <div className={section}>
+        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40">Display</div>
+        <div className="divide-y divide-white/5">
+          <div className={row}>
+            <div>
+              <div className="text-sm font-medium text-white">Temperature unit</div>
+              <div className="text-xs text-teal-200/50">Used on the dashboard and reports</div>
+            </div>
+            <div className="flex rounded-lg border border-white/10 overflow-hidden">
+              {(["C", "F"] as const).map((u) => (
+                <button
+                  key={u}
+                  onClick={() => update("tempUnit", u)}
+                  className={`w-12 h-9 text-sm font-semibold transition ${
+                    settings.tempUnit === u ? "bg-[#10DDA0] text-[#00382e]" : "text-teal-200/70 hover:bg-white/5"
+                  }`}
+                >
+                  °{u}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className={row}>
+            <div>
+              <div className="text-sm font-medium text-white">Sensor refresh</div>
+              <div className="text-xs text-teal-200/50">How often live readings update</div>
+            </div>
+            <select
+              value={settings.refreshSeconds}
+              onChange={(e) => update("refreshSeconds", Number(e.target.value))}
+              className="h-9 px-3 rounded-lg bg-[#00212b] border border-white/10 text-sm text-teal-50 outline-none focus:border-[#10DDA0]"
+            >
+              {[1, 3, 5, 10, 30].map((n) => (
+                <option key={n} value={n}>
+                  Every {n}s
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Session */}
+      <div className={section}>
+        <div className={row}>
+          <div>
+            <div className="text-sm font-medium text-white">Sign out</div>
+            <div className="text-xs text-teal-200/50">Sign out of HydroSense on this device</div>
+          </div>
+          <button
+            onClick={onLogout}
+            className="h-9 px-4 rounded-lg border border-red-400/40 text-red-300 text-sm font-semibold flex items-center gap-2 hover:bg-red-500/10"
+          >
+            <LogOut className="w-4 h-4" /> Log out
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SettingToggle({
+  className,
+  title,
+  desc,
+  checked,
+  onChange,
+}: {
+  className: string;
+  title: string;
+  desc: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  return (
+    <div className={className}>
+      <div className="min-w-0">
+        <div className="text-sm font-medium text-white">{title}</div>
+        <div className="text-xs text-teal-200/50 truncate">{desc}</div>
+      </div>
+      <button
+        role="switch"
+        aria-checked={checked}
+        aria-label={title}
+        onClick={() => onChange(!checked)}
+        className={`relative w-11 h-6 rounded-full shrink-0 transition ${checked ? "bg-[#10DDA0]" : "bg-white/15"}`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+            checked ? "translate-x-5" : ""
+          }`}
+        />
+      </button>
     </div>
   );
 }
@@ -1322,8 +1603,10 @@ function NavItem({
   return (
     <button
       onClick={onClick}
-      className={`relative flex flex-col items-center gap-1 transition lg:flex-row lg:gap-3 lg:px-3 lg:py-2.5 lg:rounded-xl ${
-        active ? "text-[#10DDA0] lg:bg-[#10DDA0]/10" : "text-teal-200/50 hover:text-teal-200 lg:hover:bg-white/5"
+      className={`relative flex flex-col items-center gap-1 transition lg:w-full lg:flex-row lg:gap-3 lg:px-3 lg:h-11 lg:rounded-xl ${
+        active
+          ? "text-[#10DDA0] lg:bg-linear-to-r lg:from-[#10DDA0]/15 lg:to-transparent lg:shadow-[inset_3px_0_0_#10DDA0]"
+          : "text-teal-200/50 hover:text-teal-200 lg:hover:bg-white/5"
       }`}
     >
       <div className="relative">

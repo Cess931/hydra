@@ -1,0 +1,1384 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import QRCode from "qrcode";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Download,
+  LayoutDashboard,
+  LogOut,
+  Mail,
+  Menu,
+  Plus,
+  QrCode,
+  RefreshCw,
+  Search,
+  Send,
+  Smartphone,
+  Video,
+  ShieldCheck,
+  Trash2,
+  Users,
+  X,
+} from "lucide-react";
+
+type Client = {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  farm: string;
+  systemId: string;
+  createdAt: number;
+  qr: string; // text encoded in the farmer's QR badge
+  cameraHost?: string;
+  cameraPort?: number;
+};
+type NewFarmer = { name: string; email: string; phone: string; farm: string };
+type LogEntry = {
+  id: string;
+  sentAt: number;
+  to: string;
+  name?: string;
+  subject: string;
+  kind: "admin-alert" | "alert" | "plant-auto" | "plant-manual";
+  status: "sent" | "failed";
+  error?: string;
+};
+
+const KIND_LABEL: Record<LogEntry["kind"], { label: string; cls: string }> = {
+  "admin-alert": { label: "Admin alert", cls: "bg-violet-50 text-violet-700" },
+  alert: { label: "System alert", cls: "bg-sky-50 text-sky-700" },
+  "plant-auto": { label: "Plant alert (auto)", cls: "bg-amber-50 text-amber-700" },
+  "plant-manual": { label: "Plant report", cls: "bg-emerald-50 text-emerald-700" },
+};
+type Section = "overview" | "badges" | "cameras" | "alerts";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    return JSON.parse(localStorage.getItem(key) || "null") ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function save(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function timeAgo(ts?: number) {
+  if (!ts) return "—";
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} hr ago`;
+  return new Date(ts).toLocaleDateString();
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join("");
+}
+
+// ---------- shared styles ----------
+const field =
+  "w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#10DDA0] focus:ring-4 focus:ring-[#10DDA0]/15";
+const primaryBtn =
+  "inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#0fbf8c] text-white text-sm font-semibold shadow-sm hover:bg-[#0aa87a] disabled:opacity-60 disabled:cursor-not-allowed transition";
+const ghostBtn =
+  "inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition";
+const card = "bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+
+// =====================================================================
+export default function AdminPage() {
+  const [auth, setAuth] = useState<"loading" | "out" | "in">("loading");
+  const [configured, setConfigured] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/admin/auth")
+      .then((r) => r.json())
+      .then((d) => {
+        setConfigured(d.configured);
+        setAuth(d.authed ? "in" : "out");
+      })
+      .catch(() => setAuth("out"));
+  }, []);
+
+  async function logout() {
+    await fetch("/api/admin/auth", { method: "DELETE" });
+    setAuth("out");
+  }
+
+  if (auth === "loading") return <div className="min-h-screen bg-slate-100" />;
+  if (auth === "out") return <AdminLogin configured={configured} onSuccess={() => setAuth("in")} />;
+  return <AdminConsole onLogout={logout} />;
+}
+
+// =====================================================================
+// LOGIN
+// =====================================================================
+function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess: () => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Sign in failed.");
+      onSuccess();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign in failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen grid lg:grid-cols-2 bg-white font-sans">
+      {/* Brand panel */}
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-linear-to-br from-[#00212b] via-[#003340] to-[#00171f] text-white relative overflow-hidden">
+        <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#10DDA0]/10 blur-3xl" />
+        <div className="absolute bottom-0 left-0 w-80 h-80 rounded-full bg-[#20e5dc]/10 blur-3xl" />
+        <div className="relative flex items-center gap-2 text-xl font-bold">
+          <Logo />
+          Hydro<span className="text-[#20e5dc] -ml-2">Sense</span>
+        </div>
+        <div className="relative">
+          <h2 className="text-4xl font-bold leading-tight">
+            Manage your growers
+            <br />
+            <span className="text-[#10DDA0]">from one place.</span>
+          </h2>
+          <p className="mt-4 text-teal-100/70 max-w-md">
+            Issue QR sign-in badges and send system alerts to every HydroSense client.
+          </p>
+        </div>
+        <p className="relative text-xs text-teal-100/40">HydroSense Admin Console</p>
+      </div>
+
+      {/* Form */}
+      <div className="flex items-center justify-center p-6 bg-slate-50 lg:bg-white">
+        <form onSubmit={submit} className="w-full max-w-sm">
+          <div className="lg:hidden flex items-center gap-2 text-xl font-bold text-slate-900 mb-8">
+            <Logo />
+            Hydro<span className="text-[#0fbf8c] -ml-2">Sense</span>
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#10DDA0]/10 text-[#0a9f78] text-xs font-semibold mb-4">
+            <ShieldCheck className="w-3.5 h-3.5" /> Admin access
+          </div>
+          <h1 className="text-3xl font-bold text-slate-900">Welcome back</h1>
+          <p className="text-sm text-slate-500 mt-1 mb-8">Sign in to the admin console.</p>
+
+          {!configured && (
+            <div className="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+              ADMIN_PASSWORD is not set in .env.local. Add it and restart the server.
+            </div>
+          )}
+          {error && (
+            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>
+          )}
+
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Username</label>
+          <input
+            className={field}
+            autoComplete="username"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5 mt-4">Password</label>
+          <input
+            className={field}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+          />
+          <button type="submit" disabled={busy} className={primaryBtn + " w-full mt-6"}>
+            {busy ? "Signing in..." : "Sign in"}
+          </button>
+          <Link
+            href="/"
+            className="mt-6 flex items-center justify-center gap-1.5 text-sm text-slate-500 hover:text-slate-800"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to HydroSense
+          </Link>
+        </form>
+      </div>
+    </main>
+  );
+}
+
+function Logo() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 2l7 9-7 4-7-4 7-9z" fill="#10DDA0" />
+      <path d="M5 11l7 4 7-4-7 11-7-11z" fill="#20e5dc" opacity="0.7" />
+    </svg>
+  );
+}
+
+// =====================================================================
+// CONSOLE SHELL
+// =====================================================================
+const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
+  { id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4.5 h-4.5" /> },
+  { id: "badges", label: "Farmer Accounts", icon: <Users className="w-4.5 h-4.5" /> },
+  { id: "cameras", label: "DroidCam", icon: <Smartphone className="w-4.5 h-4.5" /> },
+  { id: "alerts", label: "Email Log", icon: <Mail className="w-4.5 h-4.5" /> },
+];
+
+const TITLES: Record<Section, { title: string; subtitle: string }> = {
+  overview: { title: "Overview", subtitle: "A quick look at your HydroSense farmers and alerts." },
+  badges: { title: "Farmer Accounts", subtitle: "Create farmer accounts and their QR sign-in badges." },
+  cameras: { title: "DroidCam", subtitle: "Connect each farmer's phone camera by its DroidCam Wi-Fi IP." },
+  alerts: { title: "Email Log", subtitle: "Every email HydroSense has sent to your farmers." },
+};
+
+function AdminConsole({ onLogout }: { onLogout: () => void }) {
+  const [section, setSection] = useState<Section>(() => load<Section>("hydra-admin-section", "overview"));
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [loadingFarmers, setLoadingFarmers] = useState(true);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [logLoading, setLogLoading] = useState(true);
+  const refreshLog = useCallback(async () => {
+    try {
+      const d = await fetch("/api/admin/email-log").then((r) => r.json());
+      setLog(d.log ?? []);
+    } catch {
+      // keep current list
+    } finally {
+      setLogLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/admin/farmers")
+      .then((r) => r.json())
+      .then((d) => setClients(d.farmers ?? []))
+      .catch(() => setClients([]))
+      .finally(() => setLoadingFarmers(false));
+  }, []);
+  useEffect(() => {
+    const first = setTimeout(refreshLog, 0);
+    const timer = setInterval(refreshLog, 15000); // new emails show up automatically
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [refreshLog]);
+  useEffect(() => save("hydra-admin-section", section), [section]);
+
+  const addClient = useCallback(async (input: NewFarmer) => {
+    const res = await fetch("/api/admin/farmers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not create account.");
+    setClients((prev) => [data.farmer, ...prev]);
+    return data.farmer as Client;
+  }, []);
+  const removeClient = useCallback(async (id: string) => {
+    const res = await fetch(`/api/admin/farmers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) setClients((prev) => prev.filter((c) => c.id !== id));
+  }, []);
+  const regenerateClient = useCallback(async (id: string) => {
+    const res = await fetch("/api/admin/farmers", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) setClients((prev) => prev.map((c) => (c.id === id ? data.farmer : c)));
+  }, []);
+
+  function go(next: Section) {
+    setSection(next);
+    setMenuOpen(false);
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-100 text-slate-900 font-sans lg:flex">
+      {/* Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#00212b] text-teal-50 flex flex-col transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen ${
+          menuOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
+          <div className="flex items-center gap-2 text-lg font-bold text-white">
+            <Logo />
+            <span>
+              Hydro<span className="text-[#20e5dc]">Sense</span>
+            </span>
+          </div>
+          <button className="lg:hidden text-teal-100/70" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="px-4 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-teal-100/40">
+          Admin
+        </div>
+        <nav className="px-3 flex flex-col gap-1">
+          {NAV.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => go(item.id)}
+              className={`flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium transition ${
+                section === item.id
+                  ? "bg-[#10DDA0]/15 text-[#10DDA0]"
+                  : "text-teal-100/70 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              {item.icon}
+              {item.label}
+            </button>
+          ))}
+        </nav>
+
+        <div className="mt-auto p-3 border-t border-white/10 flex flex-col gap-1">
+          <Link
+            href="/"
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-teal-100/70 hover:bg-white/5 hover:text-white"
+          >
+            <ArrowLeft className="w-4.5 h-4.5" /> Back to app
+          </Link>
+          <button
+            onClick={onLogout}
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-teal-100/70 hover:bg-red-500/10 hover:text-red-300"
+          >
+            <LogOut className="w-4.5 h-4.5" /> Log out
+          </button>
+        </div>
+      </aside>
+      {menuOpen && (
+        <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />
+      )}
+
+      {/* Main */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <button className="lg:hidden text-slate-600" onClick={() => setMenuOpen(true)} aria-label="Open menu">
+              <Menu className="w-5 h-5" />
+            </button>
+            <div className="text-sm text-slate-500">
+              Admin <span className="mx-1.5 text-slate-300">/</span>
+              <span className="font-semibold text-slate-900">{TITLES[section].title}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <div className="hidden sm:block text-right leading-tight">
+              <div className="text-sm font-semibold">Administrator</div>
+              <div className="text-xs text-slate-500">HydroSense</div>
+            </div>
+            <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-white text-sm font-bold flex items-center justify-center">
+              A
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto">
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold tracking-tight">{TITLES[section].title}</h1>
+            <p className="text-sm text-slate-500 mt-1">{TITLES[section].subtitle}</p>
+          </div>
+
+          {section === "overview" && <Overview clients={clients} log={log} go={go} />}
+          {section === "badges" && (
+            <QrBadges
+              clients={clients}
+              loading={loadingFarmers}
+              onAdd={addClient}
+              onRemove={removeClient}
+              onRegenerate={regenerateClient}
+            />
+          )}
+          {section === "cameras" && (
+            <DroidCamSetup
+              clients={clients}
+              loading={loadingFarmers}
+              onSaved={(f) => setClients((prev) => prev.map((c) => (c.id === f.id ? f : c)))}
+              goCreate={() => go("badges")}
+            />
+          )}
+          {section === "alerts" && (
+            <EmailLog log={log} loading={logLoading} clients={clients} onRefresh={refreshLog} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// OVERVIEW
+// =====================================================================
+function Overview({ clients, log, go }: { clients: Client[]; log: LogEntry[]; go: (s: Section) => void }) {
+  const sent = log.filter((e) => e.status === "sent");
+  const today = sent.filter((a) => new Date(a.sentAt).toDateString() === new Date().toDateString()).length;
+  const stats = [
+    { label: "Farmers", value: clients.length, icon: <Users className="w-5 h-5" />, tint: "bg-sky-50 text-sky-600" },
+    { label: "Active QR badges", value: clients.length, icon: <QrCode className="w-5 h-5" />, tint: "bg-emerald-50 text-emerald-600" },
+    { label: "Emails sent", value: sent.length, icon: <Mail className="w-5 h-5" />, tint: "bg-violet-50 text-violet-600" },
+    { label: "Sent today", value: today, icon: <Send className="w-5 h-5" />, tint: "bg-amber-50 text-amber-600" },
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+        {stats.map((s) => (
+          <div key={s.label} className={card + " p-5"}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.tint}`}>{s.icon}</div>
+            <div className="mt-4 text-3xl font-bold tracking-tight">{s.value}</div>
+            <div className="text-sm text-slate-500">{s.label}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <div className={card}>
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="font-semibold">Recent farmers</h3>
+            <button onClick={() => go("badges")} className="text-xs font-semibold text-[#0a9f78] hover:underline">
+              View all
+            </button>
+          </div>
+          {clients.length === 0 ? (
+            <Empty
+              icon={<Users className="w-6 h-6" />}
+              text="No farmer accounts yet"
+              action={<button onClick={() => go("badges")} className={primaryBtn + " h-9 text-xs"}><Plus className="w-4 h-4" /> Create account</button>}
+            />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {clients.slice(0, 5).map((c) => (
+                <li key={c.id} className="px-5 py-3 flex items-center gap-3">
+                  <Avatar name={c.name} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium truncate">{c.name}</div>
+                    <div className="text-xs text-slate-500 truncate">{c.email}</div>
+                  </div>
+                  <span className="text-xs text-slate-400">{timeAgo(c.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        <div className={card}>
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+            <h3 className="font-semibold">Recent emails</h3>
+            <button onClick={() => go("alerts")} className="text-xs font-semibold text-[#0a9f78] hover:underline">
+              View log
+            </button>
+          </div>
+          <AlertList entries={log.slice(0, 5)} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// =====================================================================
+// QR BADGES
+// =====================================================================
+function QrBadges({
+  clients,
+  loading,
+  onAdd,
+  onRemove,
+  onRegenerate,
+}: {
+  clients: Client[];
+  loading: boolean;
+  onAdd: (input: NewFarmer) => Promise<Client>;
+  onRemove: (id: string) => Promise<void>;
+  onRegenerate: (id: string) => Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [qrFor, setQrFor] = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q
+      ? clients.filter((c) => `${c.name} ${c.email} ${c.farm} ${c.phone} ${c.systemId}`.toLowerCase().includes(q))
+      : clients;
+  }, [clients, query]);
+
+  const qrClient = clients.find((c) => c.id === qrFor) ?? null;
+
+  return (
+    <div className={card}>
+      {/* Toolbar */}
+      <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
+        <h3 className="font-semibold">
+          All farmers <span className="ml-1 text-xs font-medium text-slate-400">{clients.length}</span>
+        </h3>
+        <div className="flex w-full sm:w-auto gap-2">
+          <div className="relative flex-1 sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              className={field + " h-10 pl-9"}
+              placeholder="Search farmers"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <button onClick={() => setCreating(true)} className={primaryBtn + " h-10 shrink-0"}>
+            <Plus className="w-4 h-4" /> Create account
+          </button>
+        </div>
+      </div>
+
+      {/* List */}
+      {loading ? (
+        <Empty icon={<Users className="w-6 h-6" />} text="Loading farmers..." />
+      ) : filtered.length === 0 ? (
+        <Empty
+          icon={<Users className="w-6 h-6" />}
+          text={clients.length ? "No matching farmers" : "No farmer accounts yet"}
+          action={
+            !clients.length && (
+              <button onClick={() => setCreating(true)} className={primaryBtn + " h-9 text-xs"}>
+                <Plus className="w-4 h-4" /> Create account
+              </button>
+            )
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/70">
+                <th className="px-5 py-3">Farmer</th>
+                <th className="px-5 py-3 hidden md:table-cell">Phone</th>
+                <th className="px-5 py-3 hidden lg:table-cell">Farm / location</th>
+                <th className="px-5 py-3 hidden sm:table-cell">System ID</th>
+                <th className="px-5 py-3 hidden xl:table-cell">Created</th>
+                <th className="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((c) => (
+                <tr key={c.id} className="hover:bg-slate-50/60">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar name={c.name} />
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{c.name}</div>
+                        <div className="text-xs text-slate-500 truncate">{c.email}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-5 py-3 hidden md:table-cell text-slate-600">{c.phone || "—"}</td>
+                  <td className="px-5 py-3 hidden lg:table-cell text-slate-600">{c.farm || "—"}</td>
+                  <td className="px-5 py-3 hidden sm:table-cell">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono text-xs">{c.systemId}</span>
+                  </td>
+                  <td className="px-5 py-3 hidden xl:table-cell text-slate-500 text-xs">{timeAgo(c.createdAt)}</td>
+                  <td className="px-5 py-3">
+                    <div className="flex justify-end gap-1.5">
+                      <button onClick={() => setQrFor(c.id)} className={ghostBtn}>
+                        <QrCode className="w-3.5 h-3.5" /> QR badge
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (window.confirm(`Delete ${c.name}'s account? Their QR badge will stop working.`)) onRemove(c.id);
+                        }}
+                        className={ghostBtn + " text-red-600 hover:bg-red-50"}
+                        aria-label={`Delete ${c.name}`}
+                        title="Delete account"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {creating && (
+        <CreateFarmerModal
+          onClose={() => setCreating(false)}
+          onCreate={async (input) => {
+            const farmer = await onAdd(input);
+            setCreating(false);
+            setQrFor(farmer.id); // show the new badge right away
+          }}
+        />
+      )}
+
+      {qrClient && (
+        <QrModal
+          client={qrClient}
+          onClose={() => setQrFor(null)}
+          onRegenerate={() => {
+            if (window.confirm(`Make a new QR badge for ${qrClient.name}? The old badge will stop working.`)) {
+              onRegenerate(qrClient.id);
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function Modal({ title, subtitle, onClose, children }: {
+  title: string;
+  subtitle?: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={onClose} />
+      <div role="dialog" aria-modal="true" className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="px-6 pt-5 pb-4 border-b border-slate-100 flex items-start justify-between gap-4">
+          <div>
+            <h3 className="text-lg font-semibold">{title}</h3>
+            {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-slate-700" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function CreateFarmerModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (input: NewFarmer) => Promise<void>;
+}) {
+  const [form, setForm] = useState<NewFarmer>({ name: "", email: "", phone: "", farm: "" });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const set = (key: keyof NewFarmer) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!form.name.trim()) return setError("Enter the farmer's name.");
+    if (!EMAIL_RE.test(form.email.trim())) return setError("Enter a valid email address.");
+    setBusy(true);
+    setError("");
+    try {
+      await onCreate({
+        name: form.name.trim(),
+        email: form.email.trim(),
+        phone: form.phone.trim(),
+        farm: form.farm.trim(),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create account.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      title="Create farmer account"
+      subtitle="A QR badge is generated for the farmer to sign in with."
+      onClose={onClose}
+    >
+      <form onSubmit={submit} className="p-6 flex flex-col gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Full name *</label>
+          <input className={field} autoFocus placeholder="Juan Dela Cruz" value={form.name} onChange={set("name")} />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Email *</label>
+          <input className={field} type="email" placeholder="farmer@email.com" value={form.email} onChange={set("email")} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Phone</label>
+            <input className={field} placeholder="09XX XXX XXXX" value={form.phone} onChange={set("phone")} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Farm / location</label>
+            <input className={field} placeholder="Greenhouse A, Batangas" value={form.farm} onChange={set("farm")} />
+          </div>
+        </div>
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>
+        )}
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={ghostBtn + " h-11 px-4 text-sm"}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy} className={primaryBtn}>
+            <Plus className="w-4 h-4" /> {busy ? "Creating..." : "Create account"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function QrModal({
+  client,
+  onClose,
+  onRegenerate,
+}: {
+  client: Client;
+  onClose: () => void;
+  onRegenerate: () => void;
+}) {
+  const [dataUrl, setDataUrl] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    QRCode.toDataURL(client.qr, { width: 640, margin: 2, errorCorrectionLevel: "M" }).then((url) => {
+      if (!cancelled) setDataUrl(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [client.qr]);
+
+  const fileName = `hydra-badge-${client.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
+
+  return (
+    <Modal title="QR sign-in badge" subtitle="The farmer scans or uploads this on the sign-in page." onClose={onClose}>
+      <div className="p-6 flex flex-col items-center text-center">
+        <div className="p-3 rounded-xl border border-slate-200 bg-white">
+          {dataUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={dataUrl} alt={`QR badge for ${client.name}`} className="w-56 h-56" />
+          ) : (
+            <div className="w-56 h-56 rounded-md bg-slate-100 animate-pulse" />
+          )}
+        </div>
+        <div className="mt-4 font-semibold">{client.name}</div>
+        <div className="text-sm text-slate-500">{client.email}</div>
+        <div className="mt-2 flex flex-wrap justify-center gap-1.5 text-[11px]">
+          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-mono">{client.systemId}</span>
+          {client.farm && <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{client.farm}</span>}
+        </div>
+        <div className="mt-6 w-full grid grid-cols-2 gap-2">
+          <button onClick={onRegenerate} className={ghostBtn + " h-11 text-sm"}>
+            <RefreshCw className="w-4 h-4" /> New QR
+          </button>
+          <a href={dataUrl || undefined} download={fileName} className={primaryBtn}>
+            <Download className="w-4 h-4" /> Download
+          </a>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// =====================================================================
+// DROIDCAM SETUP
+// =====================================================================
+function DroidCamSetup({
+  clients,
+  loading,
+  onSaved,
+  goCreate,
+}: {
+  clients: Client[];
+  loading: boolean;
+  onSaved: (farmer: Client) => void;
+  goCreate: () => void;
+}) {
+  const [preview, setPreview] = useState<{ name: string; host: string; port: number } | null>(null);
+  const connected = clients.filter((c) => c.cameraHost).length;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* How to */}
+      <div className={card + " p-5 grid gap-4 md:grid-cols-3"}>
+        {[
+          { n: 1, t: "Open DroidCam on the phone", d: "Install DroidCam on the farmer's phone and open it." },
+          { n: 2, t: "Same Wi-Fi", d: "The phone and this computer must be on the same Wi-Fi network." },
+          { n: 3, t: "Enter the IP below", d: "Type the Wi-Fi IP and port (usually 4747) shown in the app, then Test and Save." },
+        ].map((step) => (
+          <div key={step.n} className="flex gap-3">
+            <div className="w-8 h-8 rounded-full bg-[#10DDA0]/15 text-[#0a9f78] text-sm font-bold flex items-center justify-center shrink-0">
+              {step.n}
+            </div>
+            <div>
+              <div className="text-sm font-semibold">{step.t}</div>
+              <div className="text-xs text-slate-500 mt-0.5">{step.d}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className={card}>
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <h3 className="font-semibold">Farmer cameras</h3>
+          <span className="text-xs text-slate-500">
+            {connected} of {clients.length} connected
+          </span>
+        </div>
+
+        {loading ? (
+          <Empty icon={<Smartphone className="w-6 h-6" />} text="Loading farmers..." />
+        ) : clients.length === 0 ? (
+          <Empty
+            icon={<Users className="w-6 h-6" />}
+            text="Create a farmer account first"
+            action={
+              <button onClick={goCreate} className={primaryBtn + " h-9 text-xs"}>
+                <Plus className="w-4 h-4" /> Create account
+              </button>
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {clients.map((c) => (
+              <CameraRow key={c.id} client={c} onSaved={onSaved} onTest={(host, port) => setPreview({ name: c.name, host, port })} />
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {preview && (
+        <Modal
+          title={`Camera test: ${preview.name}`}
+          subtitle={`DroidCam at ${preview.host}:${preview.port}`}
+          onClose={() => setPreview(null)}
+        >
+          <CameraPreview host={preview.host} port={preview.port} />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+const IP_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
+
+function CameraRow({
+  client,
+  onSaved,
+  onTest,
+}: {
+  client: Client;
+  onSaved: (farmer: Client) => void;
+  onTest: (host: string, port: number) => void;
+}) {
+  const [host, setHost] = useState(client.cameraHost ?? "");
+  const [port, setPort] = useState(String(client.cameraPort ?? 4747));
+  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const dirty = host.trim() !== (client.cameraHost ?? "") || Number(port) !== (client.cameraPort ?? 4747);
+
+  async function save(nextHost = host.trim()) {
+    if (nextHost && !IP_RE.test(nextHost)) return setMsg({ kind: "error", text: "Enter an IP like 192.168.1.5" });
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/admin/farmers/camera", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: client.id, host: nextHost, port: Number(port) || 4747 }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Could not save.");
+      onSaved(data.farmer);
+      if (!nextHost) setHost("");
+      setMsg({ kind: "ok", text: nextHost ? "Saved" : "Removed" });
+    } catch (err) {
+      setMsg({ kind: "error", text: err instanceof Error ? err.message : "Could not save." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-3">
+      <div className="flex items-center gap-3 min-w-0 lg:w-64">
+        <Avatar name={client.name} />
+        <div className="min-w-0">
+          <div className="text-sm font-medium truncate">{client.name}</div>
+          <div className="text-xs text-slate-500 truncate">
+            {client.systemId}
+            {client.farm ? ` · ${client.farm}` : ""}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-end gap-2 lg:flex-1">
+        <label className="flex-1 min-w-0">
+          <span className="flex items-center justify-between mb-1">
+            <span className="text-[11px] font-semibold text-slate-500">IP address</span>
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+                client.cameraHost ? "text-emerald-600" : "text-slate-400"
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${client.cameraHost ? "bg-emerald-500" : "bg-slate-300"}`} />
+              {client.cameraHost ? "Assigned" : "Not set"}
+            </span>
+          </span>
+          <input
+            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#10DDA0] focus:ring-4 focus:ring-[#10DDA0]/15"
+            placeholder="192.168.1.5"
+            inputMode="decimal"
+            value={host}
+            onChange={(e) => setHost(e.target.value)}
+          />
+        </label>
+        <label className="w-24 shrink-0">
+          <span className="block mb-1 text-[11px] font-semibold text-slate-500">Port</span>
+          <input
+            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#10DDA0] focus:ring-4 focus:ring-[#10DDA0]/15"
+            placeholder="4747"
+            inputMode="numeric"
+            value={port}
+            onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
+          />
+        </label>
+      </div>
+
+      <div className="flex items-center gap-2 lg:justify-end lg:self-end">
+        {msg && (
+          <span className={`text-xs mr-1 ${msg.kind === "ok" ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</span>
+        )}
+        <button
+          onClick={() => (IP_RE.test(host.trim()) ? onTest(host.trim(), Number(port) || 4747) : setMsg({ kind: "error", text: "Enter an IP like 192.168.1.5" }))}
+          className={ghostBtn + " h-10"}
+        >
+          <Video className="w-3.5 h-3.5" /> Test
+        </button>
+        <button onClick={() => save()} disabled={busy || !dirty} className={primaryBtn + " h-10"}>
+          {busy ? "Saving..." : "Save"}
+        </button>
+        {client.cameraHost && (
+          <button
+            onClick={() => save("")}
+            disabled={busy}
+            className={ghostBtn + " h-10 text-red-600 hover:bg-red-50"}
+            title="Remove camera"
+            aria-label={`Remove camera for ${client.name}`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function CameraPreview({ host, port }: { host: string; port: number }) {
+  const [state, setState] = useState<"loading" | "live" | "error">("loading");
+  const [src] = useState(
+    () => `/api/droidcam?host=${encodeURIComponent(host)}&port=${port}&t=${Date.now()}`,
+  );
+
+  return (
+    <div className="p-6">
+      <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={src}
+          alt="DroidCam preview"
+          className={`absolute inset-0 w-full h-full object-contain ${state === "live" ? "" : "opacity-0"}`}
+          onLoad={() => setState("live")}
+          onError={() => setState("error")}
+        />
+        {state !== "live" && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6 text-slate-300">
+            {state === "loading" ? (
+              <>
+                <span className="w-7 h-7 rounded-full border-2 border-[#10DDA0] border-t-transparent animate-spin" />
+                <span className="text-sm">Connecting to DroidCam...</span>
+              </>
+            ) : (
+              <span className="text-sm">
+                Could not connect. Check the IP and port, keep DroidCam open on the phone, and make sure both devices are on the same Wi-Fi.
+              </span>
+            )}
+          </div>
+        )}
+        {state === "live" && (
+          <span className="absolute top-3 right-3 bg-red-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded">LIVE</span>
+        )}
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        {state === "live" ? (
+          <span className="inline-flex items-center gap-1.5 text-emerald-700">
+            <CheckCircle2 className="w-4 h-4" /> Connected. Close this and press Save to assign it.
+          </span>
+        ) : (
+          "DroidCam usually allows one viewer at a time. Close other apps or tabs using it."
+        )}
+      </p>
+    </div>
+  );
+}
+
+// =====================================================================
+// SEND ALERT
+// =====================================================================
+function ComposeForm({ clients, onSent }: { clients: Client[]; onSent: () => void }) {
+  const [to, setTo] = useState("");
+  const [title, setTitle] = useState("");
+  const [desc, setDesc] = useState("");
+  const [type, setType] = useState("warning");
+  const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setStatus(null);
+    const email = to.trim();
+    const client = clients.find((c) => c.email === email);
+    if (!EMAIL_RE.test(email)) return setStatus({ kind: "error", text: "Enter a valid farmer email." });
+    if (!title.trim()) return setStatus({ kind: "error", text: "Enter an alert title." });
+
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/send-alert", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: email, name: client?.name, title, desc, type }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed to send email.");
+      onSent();
+      setStatus({ kind: "ok", text: `Alert sent to ${email}.` });
+      setTitle("");
+      setDesc("");
+    } catch (err) {
+      setStatus({ kind: "error", text: err instanceof Error ? err.message : "Failed to send email." });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+      <form onSubmit={submit} className="p-6 flex flex-col gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Recipient</label>
+          <input
+            className={field}
+            list="hydra-client-emails"
+            placeholder="farmer@email.com"
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+          />
+          <datalist id="hydra-client-emails">
+            {clients.map((c) => (
+              <option key={c.id} value={c.email}>
+                {c.name}
+              </option>
+            ))}
+          </datalist>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Type</label>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { v: "warning", label: "Action needed", cls: "border-amber-400 bg-amber-50 text-amber-700" },
+              { v: "info", label: "Update", cls: "border-[#10DDA0] bg-emerald-50 text-emerald-700" },
+            ].map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                onClick={() => setType(o.v)}
+                className={`h-10 rounded-lg border text-sm font-semibold transition ${
+                  type === o.v ? o.cls : "border-slate-200 text-slate-500 hover:bg-slate-50"
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Title</label>
+          <input className={field} placeholder="e.g. Water reservoir refill needed" value={title} onChange={(e) => setTitle(e.target.value)} />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Message</label>
+          <textarea
+            className={field + " h-32 py-2.5 resize-y"}
+            placeholder="Details for the farmer"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+          />
+        </div>
+
+        {status && (
+          <div
+            className={`p-3 rounded-lg text-sm flex items-center gap-2 ${
+              status.kind === "ok" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-red-50 text-red-700 border border-red-200"
+            }`}
+          >
+            {status.kind === "ok" && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+            {status.text}
+          </div>
+        )}
+
+        <button type="submit" disabled={busy} className={primaryBtn + " self-end"}>
+          <Send className="w-4 h-4" /> {busy ? "Sending..." : "Send alert"}
+        </button>
+      </form>
+  );
+}
+
+function EmailLog({
+  log,
+  loading,
+  clients,
+  onRefresh,
+}: {
+  log: LogEntry[];
+  loading: boolean;
+  clients: Client[];
+  onRefresh: () => Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "sent" | "failed">("all");
+  const [composing, setComposing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return log.filter(
+      (e) =>
+        (status === "all" || e.status === status) &&
+        (!q || `${e.to} ${e.name ?? ""} ${e.subject}`.toLowerCase().includes(q)),
+    );
+  }, [log, query, status]);
+
+  const sentCount = log.filter((e) => e.status === "sent").length;
+  const failedCount = log.length - sentCount;
+
+  async function refresh() {
+    setRefreshing(true);
+    await onRefresh();
+    setRefreshing(false);
+  }
+
+  async function clearAll() {
+    if (!window.confirm("Clear the whole email log? This can't be undone.")) return;
+    await fetch("/api/admin/email-log", { method: "DELETE" });
+    await onRefresh();
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-3 gap-4">
+        {[
+          { label: "Total emails", value: log.length, tint: "bg-sky-50 text-sky-600" },
+          { label: "Delivered to Resend", value: sentCount, tint: "bg-emerald-50 text-emerald-600" },
+          { label: "Failed", value: failedCount, tint: "bg-red-50 text-red-600" },
+        ].map((c) => (
+          <div key={c.label} className={card + " p-4 flex items-center gap-3"}>
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${c.tint}`}>
+              <Mail className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-2xl font-bold leading-none">{c.value}</div>
+              <div className="text-xs text-slate-500 mt-1">{c.label}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className={card}>
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap gap-3 items-center justify-between">
+          <div className="flex rounded-lg border border-slate-200 overflow-hidden text-xs font-semibold">
+            {(["all", "sent", "failed"] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatus(s)}
+                className={`px-3 h-9 capitalize transition ${
+                  status === s ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-1 sm:flex-none gap-2 min-w-0">
+            <div className="relative flex-1 sm:w-64">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                className={field + " h-9 pl-9"}
+                placeholder="Search email or subject"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </div>
+            <button onClick={refresh} className={ghostBtn} title="Refresh" aria-label="Refresh">
+              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            </button>
+            <button onClick={() => setComposing(true)} className={primaryBtn + " h-9 text-xs"}>
+              <Send className="w-3.5 h-3.5" /> Compose
+            </button>
+          </div>
+        </div>
+
+        {loading ? (
+          <Empty icon={<Mail className="w-6 h-6" />} text="Loading email log..." />
+        ) : filtered.length === 0 ? (
+          <Empty icon={<Mail className="w-6 h-6" />} text={log.length ? "No matching emails" : "No emails sent yet"} />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/70">
+                  <th className="px-5 py-3">Recipient</th>
+                  <th className="px-5 py-3">Subject</th>
+                  <th className="px-5 py-3 hidden lg:table-cell">Type</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3 hidden md:table-cell text-right">Sent</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((e) => (
+                  <tr key={e.id} className="hover:bg-slate-50/60 align-top">
+                    <td className="px-5 py-3">
+                      <div className="font-medium truncate max-w-[14rem]">{e.name || e.to}</div>
+                      {e.name && <div className="text-xs text-slate-500 truncate max-w-[14rem]">{e.to}</div>}
+                    </td>
+                    <td className="px-5 py-3">
+                      <div className="text-slate-700 max-w-md">{e.subject}</div>
+                      {e.error && <div className="text-xs text-red-600 mt-0.5">{e.error}</div>}
+                    </td>
+                    <td className="px-5 py-3 hidden lg:table-cell">
+                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${KIND_LABEL[e.kind].cls}`}>
+                        {KIND_LABEL[e.kind].label}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          e.status === "sent" ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${e.status === "sent" ? "bg-emerald-500" : "bg-red-500"}`} />
+                        {e.status === "sent" ? "Sent" : "Failed"}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3 hidden md:table-cell text-right text-xs text-slate-500 whitespace-nowrap">
+                      <div>{new Date(e.sentAt).toLocaleDateString()}</div>
+                      <div>{new Date(e.sentAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {log.length > 0 && (
+          <div className="px-5 py-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-500">
+            <span>
+              Showing {filtered.length} of {log.length}
+            </span>
+            <button onClick={clearAll} className="font-semibold text-red-600 hover:underline">
+              Clear log
+            </button>
+          </div>
+        )}
+      </div>
+
+      {composing && (
+        <Modal title="Compose alert" subtitle="Email an alert to a farmer through Resend." onClose={() => setComposing(false)}>
+          <ComposeForm
+            clients={clients}
+            onSent={() => {
+              onRefresh();
+            }}
+          />
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+// =====================================================================
+// SMALL PIECES
+// =====================================================================
+function AlertList({ entries }: { entries: LogEntry[] }) {
+  if (entries.length === 0) return <Empty icon={<Mail className="w-6 h-6" />} text="No emails sent yet" />;
+  return (
+    <ul className="divide-y divide-slate-100">
+      {entries.map((a) => (
+        <li key={a.id} className="px-5 py-3 flex items-center gap-3">
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 ${a.status === "failed" ? "bg-red-500" : "bg-[#10DDA0]"}`}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium truncate">{a.subject}</div>
+            <div className="text-xs text-slate-500 truncate">{a.to}</div>
+          </div>
+          <span className="text-xs text-slate-400 shrink-0">{timeAgo(a.sentAt)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Avatar({ name }: { name: string }) {
+  return (
+    <div className="w-9 h-9 rounded-full bg-[#10DDA0]/15 text-[#0a9f78] text-xs font-bold flex items-center justify-center shrink-0">
+      {initials(name) || "?"}
+    </div>
+  );
+}
+
+function Empty({ icon, text, action }: { icon: React.ReactNode; text: string; action?: React.ReactNode }) {
+  return (
+    <div className="py-12 flex flex-col items-center gap-3 text-slate-400">
+      <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center">{icon}</div>
+      <p className="text-sm">{text}</p>
+      {action}
+    </div>
+  );
+}
