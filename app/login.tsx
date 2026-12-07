@@ -291,11 +291,22 @@ export default function App({
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
-        <div className="px-6 py-2.5 lg:py-0 lg:h-[89px] flex justify-center items-center text-sm lg:text-base font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-white/10">
-          <span className="flex items-center gap-2.5">
-            <span>{new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
-            <span className="text-[#a8d46f]">•</span>
-            <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+        <div className="px-4 lg:px-8 py-2 lg:py-0 lg:h-[89px] grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs lg:text-base font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-white/10">
+          <span className="justify-self-start">
+            {new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="lg:hidden"><HydroLogo size={32} /></span>
+            <span className="hidden lg:inline"><HydroLogo size={48} /></span>
+            <div className="leading-tight tracking-normal">
+              <div className="text-base lg:text-lg font-bold tracking-tight text-white">
+                Hydro<span className="text-[#a8d46f]">Sense</span>
+              </div>
+              <div className="hidden sm:block text-[10px] font-normal uppercase tracking-[0.18em] text-[#c9d6b5]/70">Smart Hydroponics</div>
+            </div>
+          </div>
+          <span className="justify-self-end">
+            {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
 
@@ -339,18 +350,7 @@ export default function App({
 
         {/* Bottom Navigation Bar (left sidebar on desktop) */}
         <nav className="fixed bottom-0 max-w-md w-full bg-[#1f3324] backdrop-blur-xl border-t border-[#2c4a33] px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:bg-[#1f3324]">
-          {/* Brand */}
-          <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-3 border-b border-white/10">
-            <HydroLogo size={48} />
-            <div className="leading-tight">
-              <div className="text-lg font-bold tracking-tight text-white">
-                Hydro<span className="text-[#a8d46f]">Sense</span>
-              </div>
-              <div className="text-[10px] uppercase tracking-[0.18em] text-[#c9d6b5]/70">Smart Hydroponics</div>
-            </div>
-          </div>
-
-          <div className="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c9d6b5]/60">
+          <div className="hidden lg:block px-3 pt-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c9d6b5]/60">
             Menu
           </div>
           <NavItem
