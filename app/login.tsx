@@ -292,7 +292,7 @@ export default function App({
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
-        <div className="px-6 pt-3 pb-1 flex justify-between items-center text-xs font-semibold text-[#6b7a5e] tracking-wider border-b border-stone-200">
+        <div className="px-6 py-2.5 flex justify-center items-center text-sm font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-[#2c4a33]">
           <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
         </div>
 
@@ -336,19 +336,19 @@ export default function App({
         </div>
 
         {/* Bottom Navigation Bar (left sidebar on desktop) */}
-        <nav className="fixed bottom-0 max-w-md w-full bg-[#f6f4ec]/95 backdrop-blur-xl border-t border-[#a3c585]/20 px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:border-r lg:border-[#a3c585]/10 lg:bg-[#f6f4ec]">
+        <nav className="fixed bottom-0 max-w-md w-full bg-[#1f3324] backdrop-blur-xl border-t border-[#2c4a33] px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:border-r lg:border-[#2c4a33] lg:bg-[#1f3324]">
           {/* Brand */}
-          <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-3 border-b border-stone-200">
+          <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-3 border-b border-white/10">
             <HydroLogo size={30} />
             <div className="leading-tight">
-              <div className="text-lg font-bold tracking-tight text-[#1f3324]">
-                Hydro<span className="text-[#5a8a2e]">Sense</span>
+              <div className="text-lg font-bold tracking-tight text-white">
+                Hydro<span className="text-[#a8d46f]">Sense</span>
               </div>
-              <div className="text-[10px] uppercase tracking-[0.18em] text-stone-600/40">Smart Hydroponics</div>
+              <div className="text-[10px] uppercase tracking-[0.18em] text-[#c9d6b5]/70">Smart Hydroponics</div>
             </div>
           </div>
 
-          <div className="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/35">
+          <div className="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c9d6b5]/60">
             Menu
           </div>
           <NavItem
@@ -385,7 +385,7 @@ export default function App({
             />
           </div>
 
-          <div className="hidden lg:block px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/35">
+          <div className="hidden lg:block px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c9d6b5]/60">
             Account
           </div>
           <NavItem
@@ -405,23 +405,23 @@ export default function App({
 
           {/* System status + user card (desktop) */}
           <div className="hidden lg:flex flex-col gap-3 mt-auto pt-4">
-            <div className="flex items-center gap-3 p-2 rounded-xl border border-stone-200 bg-stone-500/3">
+            <div className="flex items-center gap-3 p-2 rounded-xl border border-white/10 bg-white/5">
               <button
                 onClick={() => setProfileOpen(true)}
-                className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg hover:bg-stone-500/5 transition"
+                className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg hover:bg-white/5 transition"
                 title="Open profile"
               >
               <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#7cb342] to-[#d4a373] text-[#132118] text-sm font-bold flex items-center justify-center shrink-0">
                 {currentUser.name.charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-[#1f3324] truncate">{currentUser.name}</div>
-                <div className="text-[11px] text-stone-600/50 truncate">{currentUser.systemId}</div>
+                <div className="text-sm font-semibold text-white truncate">{currentUser.name}</div>
+                <div className="text-[11px] text-[#c9d6b5]/70 truncate">{currentUser.systemId}</div>
               </div>
               </button>
               <button
                 onClick={handleLogout}
-                className="p-2 rounded-lg text-stone-600/50 hover:text-red-600 hover:bg-red-500/10 transition"
+                className="p-2 rounded-lg text-[#c9d6b5]/70 hover:text-red-300 hover:bg-red-500/10 transition"
                 aria-label="Log out"
                 title="Log out"
               >
@@ -1717,8 +1717,8 @@ function NavItem({
       onClick={onClick}
       className={`relative flex flex-col items-center gap-1 transition lg:w-full lg:flex-row lg:gap-3 lg:px-3 lg:h-11 lg:rounded-xl ${
         active
-          ? "text-[#4f7f25] lg:bg-linear-to-r lg:from-[#7cb342]/15 lg:to-transparent lg:shadow-[inset_3px_0_0_#7cb342]"
-          : "text-stone-600/50 hover:text-stone-600 lg:hover:bg-stone-500/5"
+          ? "text-[#a8d46f] lg:bg-linear-to-r lg:from-[#7cb342]/30 lg:to-transparent lg:shadow-[inset_3px_0_0_#a8d46f]"
+          : "text-[#c9d6b5]/80 hover:text-white lg:hover:bg-white/5"
       }`}
     >
       <div className="relative">
