@@ -198,7 +198,7 @@ export default function App({
   const [saved] = useState(loadSession);
   const [currentUser, setCurrentUser] = useState<UserData | null>(saved?.user ?? null);
   const [activeTab, setActiveTab] = useState<DashboardTab>(
-    saved?.tab && saved.tab !== "profile" ? saved.tab : "home",
+    saved?.tab && saved.tab !== "profile" && saved.tab !== "settings" ? saved.tab : "home",
   );
   const [profileOpen, setProfileOpen] = useState(false);
   const [analyticsSubTab, setAnalyticsSubTab] = useState<AnalyticsSubTab>(
@@ -307,7 +307,7 @@ export default function App({
               telemetry={telemetry}
               language={language}
               onNavigateAnalytics={() => setActiveTab("analytics")}
-              onOpenSettings={() => setActiveTab("settings")}
+              onOpenSettings={() => setProfileOpen(true)}
             />
           )}
 
@@ -333,7 +333,6 @@ export default function App({
             />
           )}
 
-          {activeTab === "settings" && <SettingsView user={currentUser} onLogout={handleLogout} />}
 
         </main>
         </div>
@@ -392,19 +391,11 @@ export default function App({
             Account
           </div>
           <NavItem
-            icon={<User className="w-5 h-5" />}
-            label="Profile"
+            icon={<Settings className="w-5 h-5" />}
+            label="Settings"
             active={profileOpen}
             onClick={() => setProfileOpen(true)}
           />
-          <div className="hidden lg:block">
-            <NavItem
-              icon={<Settings className="w-5 h-5" />}
-              label="Settings"
-              active={activeTab === "settings"}
-              onClick={() => setActiveTab("settings")}
-            />
-          </div>
 
           {/* System status + user card (desktop) */}
           <div className="hidden lg:flex flex-col gap-3 mt-auto pt-4">
@@ -1325,7 +1316,15 @@ function loadSettings(): AppSettings {
   }
 }
 
-function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void }) {
+function SettingsView({
+  user,
+  onLogout,
+  embedded = false,
+}: {
+  user: UserData;
+  onLogout: () => void;
+  embedded?: boolean;
+}) {
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [saved, setSaved] = useState(false);
 
@@ -1348,6 +1347,11 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
 
   return (
     <div className="space-y-4 animate-fadeIn max-w-3xl">
+      {embedded ? (
+        <div className={`-mb-2 text-right text-[11px] text-[#4f7f25] transition-opacity ${saved ? "opacity-100" : "opacity-0"}`}>
+          Saved
+        </div>
+      ) : (
       <div className="flex justify-between items-center py-2">
         <div>
           <h2 className="text-lg font-bold text-[#1f3324]">Settings</h2>
@@ -1357,8 +1361,10 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
           Saved
         </span>
       </div>
+      )}
 
       {/* Account */}
+      {!embedded && (
       <div className={section}>
         <div className="px-4 pt-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">Account</div>
         <div className="px-4 pb-4 flex items-center gap-4">
@@ -1375,6 +1381,8 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
           </div>
         </div>
       </div>
+
+      )}
 
       {/* Notifications */}
       <div className={section}>
@@ -1448,6 +1456,7 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
       </div>
 
       {/* Session */}
+      {!embedded && (
       <div className={section}>
         <div className={row}>
           <div>
@@ -1462,6 +1471,7 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
           </button>
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -1522,6 +1532,7 @@ function ProfileModal({
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.name);
+  const [section, setSection] = useState<"profile" | "preferences">("profile");
 
   // Close with the Escape key
   useEffect(() => {
@@ -1547,7 +1558,6 @@ function ProfileModal({
   ];
 
   const links: { icon: React.ReactNode; label: string; desc: string; tab: DashboardTab }[] = [
-    { icon: <Settings className="w-4 h-4" />, label: "Settings", desc: "Preferences & IoT gateway", tab: "settings" },
     { icon: <Bell className="w-4 h-4" />, label: "Alerts", desc: "Thresholds & notifications", tab: "alerts" },
     { icon: <FileText className="w-4 h-4" />, label: "Reports", desc: "Download sensor reports", tab: "reports" },
   ];
@@ -1558,7 +1568,7 @@ function ProfileModal({
       onClick={onClose}
       role="dialog"
       aria-modal="true"
-      aria-label="User profile"
+      aria-label="Settings"
     >
       <div
         className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#f6f4ec] border border-[#2c4a33] shadow-2xl"
@@ -1566,6 +1576,10 @@ function ProfileModal({
       >
         {/* Banner */}
         <div className="relative h-28 bg-linear-to-br from-[#1f3324] via-[#2c4a33] to-[#4f7f25]">
+          <div className="absolute top-4 left-6 flex items-center gap-2 text-white">
+            <Settings className="w-4 h-4 text-[#a8d46f]" />
+            <span className="text-sm font-semibold tracking-wide">Settings</span>
+          </div>
           <button
             onClick={onClose}
             className="absolute top-3 right-3 p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 transition"
@@ -1624,6 +1638,33 @@ function ProfileModal({
 
         </div>
 
+        {/* Section tabs */}
+        <div className="px-6 mt-5">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-white border border-stone-200">
+            {([
+              ["profile", "Profile", <User key="u" className="w-4 h-4" />],
+              ["preferences", "Preferences", <Sliders key="s" className="w-4 h-4" />],
+            ] as const).map(([key, label, icon]) => (
+              <button
+                key={key}
+                onClick={() => setSection(key)}
+                className={`h-9 rounded-lg text-sm font-semibold flex items-center justify-center gap-2 transition ${
+                  section === key ? "bg-[#1f3324] text-white shadow-sm" : "text-stone-500 hover:text-[#1f3324]"
+                }`}
+              >
+                {icon}
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {section === "preferences" ? (
+          <div className="px-6 mt-5">
+            <SettingsView user={user} onLogout={onLogout} embedded />
+          </div>
+        ) : (
+        <>
         {/* Account details */}
         <div className="px-6 mt-5">
           <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4f7f25] mb-2">Account details</div>
@@ -1662,6 +1703,9 @@ function ProfileModal({
             ))}
           </div>
         </div>
+
+        </>
+        )}
 
         {/* Logout */}
         <div className="px-6 pt-5 pb-6">
