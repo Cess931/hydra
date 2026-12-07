@@ -131,6 +131,19 @@ let lastSettingsCheck = Date.now();
 
 let lastFallback = 0;
 let failures = 0;
+let lastInfo = 0;
+let fps = 0;
+
+// Tell the dashboard where the camera is right now (it adapts to the new IP)
+const laptopIp = () =>
+  Object.values(networkInterfaces())
+    .flat()
+    .find((n) => n && n.family === "IPv4" && !n.internal && n.address.split(".").slice(0, 3).join(".") === CAM.split(".").slice(0, 3).join("."))
+    ?.address || "";
+function sendInfo() {
+  lastInfo = Date.now();
+  channel.send({ type: "broadcast", event: "info", payload: { cameraIp: CAM, laptopIp: laptopIp(), fps, t: Date.now() } }).catch(() => {});
+}
 let sent = 0;
 let windowStart = Date.now();
 
@@ -155,9 +168,11 @@ for (;;) {
     }
 
     failures = 0;
+    if (t - lastInfo > 5000) sendInfo();
     if (lastError) console.log(`${now()} recovered`);
     lastError = "";
     if (Date.now() - windowStart >= 10000) {
+      fps = Math.round((sent / ((Date.now() - windowStart) / 1000)) * 10) / 10;
       console.log(`${now()} ${(sent / ((Date.now() - windowStart) / 1000)).toFixed(1)} photos/s, ${jpeg.length} bytes each`);
       sent = 0;
       windowStart = Date.now();
@@ -169,6 +184,7 @@ for (;;) {
       failures = 0;
       await locateCamera();
       await ensureSettings();
+      sendInfo();
     } else await new Promise((r) => setTimeout(r, 1000));
   }
 }

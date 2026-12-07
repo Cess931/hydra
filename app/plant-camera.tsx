@@ -5,7 +5,7 @@ import { Camera, Loader2, Video } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
 import PlantInsights from "./plant-insights";
 import { analyzeLeaves, healthScore } from "./lib/leaf-analysis";
-import { FRAME_EVENT, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, cameraChannel } from "./lib/camera-live";
+import { FRAME_EVENT, INFO_EVENT, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, cameraChannel, type CameraInfo } from "./lib/camera-live";
 
 type Status = "loading" | "unassigned" | "idle" | "connecting" | "live" | "error";
 export type SavedSnapshot = {
@@ -52,6 +52,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
   const [countdown, setCountdown] = useState(SNAPSHOT_EVERY_S);
   const [readings, setReadings] = useState<SavedReading[]>([]);
   const [saveError, setSaveError] = useState("");
+  const [info, setInfo] = useState<CameraInfo | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
 
   const getFrame = useCallback(() => imgRef.current, []);
@@ -78,6 +79,9 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         newest = t;
         lastOk = lastLive = Date.now();
         setStreamUrl(`data:image/jpeg;base64,${payload.jpg}`);
+      })
+      .on("broadcast", { event: INFO_EVENT }, ({ payload }) => {
+        if (!stopped && payload?.cameraIp) setInfo(payload as CameraInfo);
       })
       .subscribe();
 
@@ -285,6 +289,36 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         </div>
       </div>
 
+
+      {/* Where the camera is right now (sent by the relay; follows IP / Wi-Fi changes) */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2 rounded-xl bg-white border border-stone-200 shadow-sm text-[11px] text-stone-700">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#1f3324]">
+          <span className={`w-2 h-2 rounded-full ${info && live ? "bg-[#7cb342] animate-pulse" : "bg-stone-300"}`} />
+          {info ? "Camera connected" : "Waiting for the camera relay"}
+        </span>
+        {info && (
+          <>
+            <span>
+              Camera IP <span className="font-mono text-[#1f3324]">{info.cameraIp}</span>
+            </span>
+            {info.laptopIp && (
+              <span>
+                Relay laptop <span className="font-mono text-[#1f3324]">{info.laptopIp}</span>
+              </span>
+            )}
+            {info.fps > 0 && <span>{info.fps} photos/s</span>}
+            <a
+              href={`http://${info.cameraIp}/`}
+              target="_blank"
+              rel="noreferrer"
+              title="Opens the camera's own page - works only on the same Wi-Fi"
+              className="ml-auto font-semibold text-[#4f7f25] hover:underline"
+            >
+              Camera settings page ↗
+            </a>
+          </>
+        )}
+      </div>
 
       {saveError && (
         <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-700 text-xs">{saveError}</div>

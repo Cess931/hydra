@@ -5,3 +5,5 @@ export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_3imtf2c01zZbOSYsccuvGw_X
 
 export const cameraChannel = (systemId: string) => `camera-${systemId}`;
 export const FRAME_EVENT = "frame";
+export const INFO_EVENT = "info";
+export type CameraInfo = { cameraIp: string; laptopIp: string; fps: number; width?: number; height?: number; t: number };
