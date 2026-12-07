@@ -37,15 +37,15 @@ const RANGES = [
 ] as const;
 
 const LEVEL_STYLE = {
-  healthy: { label: "Healthy", color: "#10DDA0" },
+  healthy: { label: "Healthy", color: "#7cb342" },
   mild: { label: "Mild dryness", color: "#fde047" },
   moderate: { label: "Moderate", color: "#fb923c" },
   severe: { label: "Severe", color: "#f87171" },
   none: { label: "No plant in view", color: "#64748b" },
 } as const;
 
-const card = "p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg";
-const healthColor = (h: number) => (h >= 85 ? "#10DDA0" : h >= 65 ? "#fde047" : h >= 40 ? "#fb923c" : "#f87171");
+const card = "p-4 rounded-2xl bg-[#1c2e22]/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg";
+const healthColor = (h: number) => (h >= 85 ? "#7cb342" : h >= 65 ? "#fde047" : h >= 40 ? "#fb923c" : "#f87171");
 const fmtDay = (t: number) => new Date(t).toLocaleDateString([], { month: "short", day: "numeric" });
 const fmtHour = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric" });
 const fmtFull = (t: number) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
@@ -53,7 +53,7 @@ const fmtFull = (t: number) => new Date(t).toLocaleString([], { dateStyle: "medi
 function sensorStatus(key: keyof Sensors, v: number) {
   const ok =
     key === "pH" ? v >= 5.5 && v <= 6.5 : key === "temp" ? v >= 18 && v <= 26 : key === "ec" ? v >= 0.8 && v <= 2 : v >= 30;
-  return ok ? { label: "Normal", cls: "text-[#10DDA0]" } : { label: "Check", cls: "text-orange-300" };
+  return ok ? { label: "Normal", cls: "text-[#7cb342]" } : { label: "Check", cls: "text-orange-300" };
 }
 
 export default function ReportsView({
@@ -149,9 +149,9 @@ export default function ReportsView({
       <div className="flex flex-wrap items-center justify-between gap-3 py-2">
         <div>
           <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <FileText className="w-5 h-5 text-[#10DDA0]" /> Reports
+            <FileText className="w-5 h-5 text-[#7cb342]" /> Reports
           </h2>
-          <p className="text-xs text-teal-200/60">
+          <p className="text-xs text-stone-200/60">
             {user.name} · {user.systemId}
             {report && ` · ${fmtFull(report.from)} – ${fmtFull(report.to)}`}
           </p>
@@ -163,7 +163,7 @@ export default function ReportsView({
                 key={r.days}
                 onClick={() => setDays(r.days)}
                 className={`px-3 h-9 text-xs font-semibold transition ${
-                  days === r.days ? "bg-[#10DDA0] text-[#00382e]" : "text-teal-200/70 hover:bg-white/5"
+                  days === r.days ? "bg-[#7cb342] text-[#22392a]" : "text-stone-200/70 hover:bg-white/5"
                 }`}
               >
                 {r.label}
@@ -173,13 +173,13 @@ export default function ReportsView({
           <button
             onClick={exportCsv}
             disabled={!report?.total}
-            className="h-9 px-3 rounded-xl border border-white/10 text-teal-100 text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5 disabled:opacity-40"
+            className="h-9 px-3 rounded-xl border border-white/10 text-stone-100 text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5 disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5" /> CSV
           </button>
           <button
             onClick={() => window.print()}
-            className="h-9 px-3 rounded-xl border border-white/10 text-teal-100 text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
+            className="h-9 px-3 rounded-xl border border-white/10 text-stone-100 text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
           >
             <Printer className="w-3.5 h-3.5" /> Print / PDF
           </button>
@@ -196,7 +196,7 @@ export default function ReportsView({
             value: s ? String(Math.round(s.avgHealth)) : "—",
             sub: s ? `min ${s.minHealth} · max ${s.maxHealth}` : "no data",
             icon: <Leaf className="w-5 h-5" />,
-            color: s ? healthColor(s.avgHealth) : "#82b8c2",
+            color: s ? healthColor(s.avgHealth) : "#a8b59a",
           },
           {
             label: "Average dryness",
@@ -210,25 +210,25 @@ export default function ReportsView({
             value: trend === null ? "—" : `${trend > 0 ? "+" : ""}${trend}`,
             sub: trend === null ? "need 2+ periods" : trend >= 0 ? "improving" : "getting worse",
             icon: trend !== null && trend < 0 ? <TrendingDown className="w-5 h-5" /> : <TrendingUp className="w-5 h-5" />,
-            color: trend === null ? "#82b8c2" : trend >= 0 ? "#10DDA0" : "#f87171",
+            color: trend === null ? "#a8b59a" : trend >= 0 ? "#7cb342" : "#f87171",
           },
           {
             label: "Snapshots analyzed",
             value: report ? String(report.total) : "—",
             sub: report ? `${report.levels.none} without plant in view` : "",
             icon: <FileText className="w-5 h-5" />,
-            color: "#20e5dc",
+            color: "#b5cf8a",
           },
         ].map((c) => (
           <div key={c.label} className={card}>
             <div className="flex items-center justify-between">
-              <span className="text-[11px] text-teal-200/70">{c.label}</span>
+              <span className="text-[11px] text-stone-200/70">{c.label}</span>
               <span style={{ color: c.color }}>{c.icon}</span>
             </div>
             <div className="mt-2 text-2xl font-extrabold font-mono" style={{ color: c.color }}>
               {loading ? "…" : c.value}
             </div>
-            <div className="text-[10px] text-teal-200/50 mt-0.5">{c.sub}</div>
+            <div className="text-[10px] text-stone-200/50 mt-0.5">{c.sub}</div>
           </div>
         ))}
       </div>
@@ -236,10 +236,10 @@ export default function ReportsView({
       {/* Health over time */}
       <div className={card}>
         <h3 className="text-xs font-bold text-white tracking-wide mb-3">
-          Plant health over time <span className="text-teal-200/50 font-normal">({days === 1 ? "by hour" : "by day"})</span>
+          Plant health over time <span className="text-stone-200/50 font-normal">({days === 1 ? "by hour" : "by day"})</span>
         </h3>
         {chartData.length === 0 ? (
-          <p className="text-xs text-teal-200/50 py-10 text-center">
+          <p className="text-xs text-stone-200/50 py-10 text-center">
             {loading ? "Loading…" : "No Snapshot AI data in this period. Keep Plant Monitoring open with the camera live."}
           </p>
         ) : (
@@ -247,10 +247,10 @@ export default function ReportsView({
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                <XAxis dataKey="label" tick={{ fill: "#82b8c2", fontSize: 10 }} minTickGap={20} />
-                <YAxis domain={[0, 100]} tick={{ fill: "#82b8c2", fontSize: 10 }} />
-                <Tooltip contentStyle={{ background: "#00212b", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }} />
-                <Area type="monotone" dataKey="Health" stroke="#10DDA0" fill="#10DDA0" fillOpacity={0.15} strokeWidth={2} />
+                <XAxis dataKey="label" tick={{ fill: "#a8b59a", fontSize: 10 }} minTickGap={20} />
+                <YAxis domain={[0, 100]} tick={{ fill: "#a8b59a", fontSize: 10 }} />
+                <Tooltip contentStyle={{ background: "#132118", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }} />
+                <Area type="monotone" dataKey="Health" stroke="#7cb342" fill="#7cb342" fillOpacity={0.15} strokeWidth={2} />
                 <Area type="monotone" dataKey="Dryness" stroke="#fb923c" fill="#fb923c" fillOpacity={0.12} strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>
@@ -266,24 +266,24 @@ export default function ReportsView({
             <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={levelData} layout="vertical" margin={{ top: 0, right: 10, left: 10, bottom: 0 }}>
-                  <XAxis type="number" tick={{ fill: "#82b8c2", fontSize: 10 }} allowDecimals={false} />
-                  <YAxis type="category" dataKey="name" width={110} tick={{ fill: "#b6dce2", fontSize: 11 }} />
+                  <XAxis type="number" tick={{ fill: "#a8b59a", fontSize: 10 }} allowDecimals={false} />
+                  <YAxis type="category" dataKey="name" width={110} tick={{ fill: "#c9d4b8", fontSize: 11 }} />
                   <Tooltip
                     cursor={{ fill: "rgba(255,255,255,0.04)" }}
-                    contentStyle={{ background: "#00212b", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }}
+                    contentStyle={{ background: "#132118", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }}
                   />
-                  <Bar dataKey="value" name="Snapshots" radius={[0, 6, 6, 0]} fill="#10DDA0" />
+                  <Bar dataKey="value" name="Snapshots" radius={[0, 6, 6, 0]} fill="#7cb342" />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           ) : (
-            <p className="text-xs text-teal-200/50 py-10 text-center">{loading ? "Loading…" : "No data in this period."}</p>
+            <p className="text-xs text-stone-200/50 py-10 text-center">{loading ? "Loading…" : "No data in this period."}</p>
           )}
           {report && (report.best || report.worst) && (
             <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
               {report.best && (
                 <div className="p-2 rounded-lg bg-black/20 border border-white/5">
-                  <div className="text-teal-200/60">Best reading</div>
+                  <div className="text-stone-200/60">Best reading</div>
                   <div className="text-white font-semibold">
                     Health {report.best.health} · {fmtFull(report.best.t)}
                   </div>
@@ -291,7 +291,7 @@ export default function ReportsView({
               )}
               {report.worst && (
                 <div className="p-2 rounded-lg bg-black/20 border border-white/5">
-                  <div className="text-teal-200/60">Worst reading</div>
+                  <div className="text-stone-200/60">Worst reading</div>
                   <div className="text-white font-semibold">
                     Health {report.worst.health} · {fmtFull(report.worst.t)}
                   </div>
@@ -314,22 +314,22 @@ export default function ReportsView({
               const st = sensorStatus(m.key, m.value);
               return (
                 <div key={m.key} className="p-3 rounded-xl bg-black/20 border border-white/5">
-                  <div className="flex items-center gap-1.5 text-[11px] text-teal-200/70">
-                    <span className="text-[#00E5F0]">{m.icon}</span>
+                  <div className="flex items-center gap-1.5 text-[11px] text-stone-200/70">
+                    <span className="text-[#a3c585]">{m.icon}</span>
                     {m.label}
                   </div>
                   <div className="text-lg font-bold text-white font-mono mt-1">
-                    {m.value} <span className="text-xs font-sans font-normal text-teal-200">{m.unit}</span>
+                    {m.value} <span className="text-xs font-sans font-normal text-stone-200">{m.unit}</span>
                   </div>
                   <div className="flex justify-between text-[10px] mt-0.5">
                     <span className={st.cls}>{st.label}</span>
-                    {m.avg !== null && <span className="text-teal-200/50">24h avg {m.avg}</span>}
+                    {m.avg !== null && <span className="text-stone-200/50">24h avg {m.avg}</span>}
                   </div>
                 </div>
               );
             })}
           </div>
-          <p className="text-[10px] text-teal-200/40 mt-3">
+          <p className="text-[10px] text-stone-200/40 mt-3">
             Targets: pH 5.5–6.5 · Temp 18–26 °C · EC 0.8–2.0 mS/cm. Sensor values are simulated until the IoT sensors are
             connected.
           </p>
@@ -340,12 +340,12 @@ export default function ReportsView({
       <div className={card}>
         <h3 className="text-xs font-bold text-white tracking-wide mb-3">{days === 1 ? "Hourly" : "Daily"} summary</h3>
         {series.length === 0 ? (
-          <p className="text-xs text-teal-200/50 py-6 text-center">{loading ? "Loading…" : "No data in this period."}</p>
+          <p className="text-xs text-stone-200/50 py-6 text-center">{loading ? "Loading…" : "No data in this period."}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-left text-[10px] uppercase tracking-wider text-teal-200/50 border-b border-white/10">
+                <tr className="text-left text-[10px] uppercase tracking-wider text-stone-200/50 border-b border-white/10">
                   <th className="py-2 pr-3">{days === 1 ? "Hour" : "Day"}</th>
                   <th className="py-2 pr-3">Snapshots</th>
                   <th className="py-2 pr-3">Avg health</th>
@@ -356,7 +356,7 @@ export default function ReportsView({
               </thead>
               <tbody className="divide-y divide-white/5">
                 {[...series].reverse().map((b) => (
-                  <tr key={b.start} className="text-teal-50">
+                  <tr key={b.start} className="text-stone-50">
                     <td className="py-2 pr-3 whitespace-nowrap">{days === 1 ? fmtHour(b.start) : fmtDay(b.start)}</td>
                     <td className="py-2 pr-3 font-mono">{b.count}</td>
                     <td className="py-2 pr-3 font-mono font-bold" style={{ color: healthColor(b.avgHealth) }}>

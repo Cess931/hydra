@@ -110,23 +110,23 @@ function HydroLogo({ size = 90 }) {
     >
       <path
         d="M50 5C50 5 23 39 23 55"
-        stroke="#00E5F0"
+        stroke="#a3c585"
         strokeWidth="4"
         strokeLinecap="round"
       />
       <path
         d="M50 5C50 5 77 39 77 55"
-        stroke="#00E5F0"
+        stroke="#a3c585"
         strokeWidth="4"
         strokeLinecap="round"
       />
       <path
         d="M50 40C36 28 17 38 12 53C28 55 40 64 50 77C60 64 72 55 88 53C83 38 64 28 50 40Z"
-        fill="#10DDA0"
+        fill="#7cb342"
       />
       <path
         d="M50 40V77M50 77C40 60 28 53 12 53M50 77C60 60 72 53 88 53"
-        stroke="#00F5B5"
+        stroke="#8bc34a"
         strokeWidth="3"
         strokeLinecap="round"
       />
@@ -179,8 +179,8 @@ function PasswordRule({
   children: React.ReactNode;
 }) {
   return (
-    <p className={`flex items-center gap-2 text-xs transition-colors duration-200 ${valid ? "text-[#b8ffe0]" : "text-[#ff7f8e]"}`}>
-      <span className={`flex items-center justify-center w-3.5 h-3.5 rounded-full text-[10px] font-bold ${valid ? "bg-[#00e676] text-[#00432e]" : "bg-[#ff5969] text-white"}`}>
+    <p className={`flex items-center gap-2 text-xs transition-colors duration-200 ${valid ? "text-[#d8eab8]" : "text-[#ff7f8e]"}`}>
+      <span className={`flex items-center justify-center w-3.5 h-3.5 rounded-full text-[10px] font-bold ${valid ? "bg-[#8bc34a] text-[#2a4430]" : "bg-[#ff5969] text-white"}`}>
         {valid ? "✓" : "×"}
       </span>
       {children}
@@ -308,22 +308,14 @@ export default function App({
   }
 
   return (
-    <div className="min-h-screen bg-[#00171f] text-slate-100 flex justify-center selection:bg-[#20e5dc] selection:text-black font-sans">
+    <div className="min-h-screen bg-[#0f1a14] text-slate-100 flex justify-center selection:bg-[#b5cf8a] selection:text-black font-sans">
       {/* Mobile Shell Frame */}
-      <div className="w-full max-w-md lg:max-w-none bg-linear-to-b from-[#00212b] via-[#001b24] to-[#001219] flex flex-col lg:flex-row min-h-screen relative shadow-2xl border-x lg:border-x-0 border-[#00e5f0]/15 pb-20 lg:pb-0">
+      <div className="w-full max-w-md lg:max-w-none bg-linear-to-b from-[#132118] via-[#111d15] to-[#0c160f] flex flex-col lg:flex-row min-h-screen relative shadow-2xl border-x lg:border-x-0 border-[#a3c585]/15 pb-20 lg:pb-0">
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
-        <div className="px-6 pt-3 pb-1 flex justify-between items-center text-xs font-semibold text-[#82b8c2] tracking-wider border-b border-white/5">
+        <div className="px-6 pt-3 pb-1 flex justify-between items-center text-xs font-semibold text-[#a8b59a] tracking-wider border-b border-white/5">
           <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-          <div className="flex items-center gap-2">
-            <span className="flex h-2 w-2 relative">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10DDA0] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10DDA0]"></span>
-            </span>
-            <span className="text-[10px] text-[#20e5dc] uppercase font-mono tracking-widest">IoT Connected</span>
-            <Wifi className="w-3.5 h-3.5 text-[#10DDA0]" />
-          </div>
         </div>
 
         {/* Content Views */}
@@ -366,19 +358,19 @@ export default function App({
         </div>
 
         {/* Bottom Navigation Bar (left sidebar on desktop) */}
-        <nav className="fixed bottom-0 max-w-md w-full bg-[#001f28]/95 backdrop-blur-xl border-t border-[#00e5f0]/20 px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:border-r lg:border-[#00e5f0]/10 lg:bg-[#001a22]">
+        <nav className="fixed bottom-0 max-w-md w-full bg-[#15241a]/95 backdrop-blur-xl border-t border-[#a3c585]/20 px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:border-r lg:border-[#a3c585]/10 lg:bg-[#111d15]">
           {/* Brand */}
           <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-3 border-b border-white/5">
             <HydroLogo size={30} />
             <div className="leading-tight">
               <div className="text-lg font-bold tracking-tight text-white">
-                Hydro<span className="text-[#20e5dc]">Sense</span>
+                Hydro<span className="text-[#b5cf8a]">Sense</span>
               </div>
-              <div className="text-[10px] uppercase tracking-[0.18em] text-teal-200/40">Smart Hydroponics</div>
+              <div className="text-[10px] uppercase tracking-[0.18em] text-stone-200/40">Smart Hydroponics</div>
             </div>
           </div>
 
-          <div className="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/35">
+          <div className="hidden lg:block px-3 pt-1 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/35">
             Menu
           </div>
           <NavItem
@@ -415,7 +407,7 @@ export default function App({
             />
           </div>
 
-          <div className="hidden lg:block px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/35">
+          <div className="hidden lg:block px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/35">
             Account
           </div>
           <NavItem
@@ -435,33 +427,23 @@ export default function App({
 
           {/* System status + user card (desktop) */}
           <div className="hidden lg:flex flex-col gap-3 mt-auto pt-4">
-            <div className="p-3 rounded-xl bg-[#10DDA0]/8 border border-[#10DDA0]/20">
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#10DDA0]">
-                <span className="relative flex h-2 w-2">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#10DDA0] opacity-75" />
-                  <span className="relative inline-flex rounded-full h-2 w-2 bg-[#10DDA0]" />
-                </span>
-                System online
-              </div>
-              <div className="mt-1 text-[11px] text-teal-200/50">Updated {lastUpdated}</div>
-            </div>
             <div className="flex items-center gap-3 p-2 rounded-xl border border-white/5 bg-white/3">
               <button
                 onClick={() => setProfileOpen(true)}
                 className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg hover:bg-white/5 transition"
                 title="Open profile"
               >
-              <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-sm font-bold flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#7cb342] to-[#d4a373] text-[#132118] text-sm font-bold flex items-center justify-center shrink-0">
                 {currentUser.name.charAt(0).toUpperCase()}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-semibold text-white truncate">{currentUser.name}</div>
-                <div className="text-[11px] text-teal-200/50 truncate">{currentUser.systemId}</div>
+                <div className="text-[11px] text-stone-200/50 truncate">{currentUser.systemId}</div>
               </div>
               </button>
               <button
                 onClick={handleLogout}
-                className="p-2 rounded-lg text-teal-200/50 hover:text-red-300 hover:bg-red-500/10 transition"
+                className="p-2 rounded-lg text-stone-200/50 hover:text-red-300 hover:bg-red-500/10 transition"
                 aria-label="Log out"
                 title="Log out"
               >
@@ -635,7 +617,7 @@ function AuthScreen({
   }
 
   return (
-    <main className="auth-screen h-dvh w-full flex items-center justify-center p-4 relative overflow-hidden overscroll-none bg-white text-[#00212b] font-sans">
+    <main className="auth-screen h-dvh w-full flex items-center justify-center p-4 relative overflow-hidden overscroll-none bg-white text-[#132118] font-sans">
       <Image
         src={hydroponicBackground}
         alt=""
@@ -656,7 +638,7 @@ function AuthScreen({
             height={96}
             className="auth-brand-image object-contain"
           />
-          <h1 className="m-0 text-3xl font-bold tracking-tight text-[#00212b] mt-2">
+          <h1 className="m-0 text-3xl font-bold tracking-tight text-[#132118] mt-2">
             {initialName.trim()
               ? `${language === "tl" ? "Kumusta" : "Hello"}, ${initialName.trim()}!`
               : language === "tl" ? "Maligayang pagdating!" : "Welcome!"}
@@ -669,7 +651,7 @@ function AuthScreen({
         {/* Card */}
         {!useEmailLogin ? (
         <section className="qr-card w-full p-6 bg-white border border-slate-200 shadow-xl">
-          <h2 className="m-0 text-center text-2xl font-bold text-[#00212b] mb-1">Scan to Sign In</h2>
+          <h2 className="m-0 text-center text-2xl font-bold text-[#132118] mb-1">Scan to Sign In</h2>
           <p className="m-0 text-center text-xs text-slate-600 mb-5">
             Scan your HydroSense QR badge or upload a photo of it
           </p>
@@ -681,11 +663,11 @@ function AuthScreen({
           <QrScanner key={scannerKey} onScan={handleQrScan} />
         </section>
         ) : (
-        <section className="auth-card w-full p-6 rounded-3xl border border-[#9afff1]/55 bg-linear-to-br from-[#6fff55]/25 via-[#155b6c]/75 to-[#002432]/90 backdrop-blur-xl shadow-[0_0_25px_rgba(0,255,213,0.12)]">
+        <section className="auth-card w-full p-6 rounded-3xl border border-[#cfe3a8]/55 bg-linear-to-br from-[#6fff55]/25 via-[#3d5a3a]/75 to-[#18291f]/90 backdrop-blur-xl shadow-[0_0_25px_rgba(0,255,213,0.12)]">
           <h2 className="m-0 text-center text-2xl font-bold text-white mb-1">
             {mode === "signin" ? copy.welcomeBack : copy.createAccount}
           </h2>
-          <p className="m-0 text-center text-xs text-[#e0f2f7] mb-6">
+          <p className="m-0 text-center text-xs text-[#e3e9d8] mb-6">
             {mode === "signin"
               ? copy.signInDescription
               : copy.signUpDescription}
@@ -699,7 +681,7 @@ function AuthScreen({
 
           <form onSubmit={handleSubmit} className="flex flex-col gap-3">
             {mode === "signup" && (
-              <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#b6fffa]/50 bg-white/10 text-[#e6fbff] focus-within:border-[#36f4dd] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
+              <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#dce8c8]/50 bg-white/10 text-[#eef2e6] focus-within:border-[#b5cf8a] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
                 <UserIcon />
                 <input
                   type="text"
@@ -708,13 +690,13 @@ function AuthScreen({
                   autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#dcebf0]"
+                  className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#e3e9d8]"
                   required
                 />
               </div>
             )}
 
-            <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#b6fffa]/50 bg-white/10 text-[#e6fbff] focus-within:border-[#36f4dd] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
+            <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#dce8c8]/50 bg-white/10 text-[#eef2e6] focus-within:border-[#b5cf8a] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
               <MailIcon />
               <input
                 type="email"
@@ -723,12 +705,12 @@ function AuthScreen({
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#dcebf0]"
+                className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#e3e9d8]"
                 required
               />
             </div>
 
-            <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#b6fffa]/50 bg-white/10 text-[#e6fbff] focus-within:border-[#36f4dd] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
+            <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#dce8c8]/50 bg-white/10 text-[#eef2e6] focus-within:border-[#b5cf8a] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
               <LockIcon />
               <input
                 type={showPassword ? "text" : "password"}
@@ -737,12 +719,12 @@ function AuthScreen({
                 autoComplete={mode === "signin" ? "current-password" : "new-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#dcebf0]"
+                className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#e3e9d8]"
                 required
               />
               <button
                 type="button"
-                className="p-0 border-none bg-transparent text-[#e6fbff] cursor-pointer hover:text-[#36f4dd]"
+                className="p-0 border-none bg-transparent text-[#eef2e6] cursor-pointer hover:text-[#b5cf8a]"
                 onClick={() => setShowPassword(!showPassword)}
                 aria-label={showPassword ? copy.hidePassword : copy.showPassword}
               >
@@ -752,7 +734,7 @@ function AuthScreen({
 
             {mode === "signup" && (
               <>
-                <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#b6fffa]/50 bg-white/10 text-[#e6fbff] focus-within:border-[#36f4dd] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
+                <div className="flex items-center gap-3 h-12 px-3.5 rounded-xl border border-[#dce8c8]/50 bg-white/10 text-[#eef2e6] focus-within:border-[#b5cf8a] focus-within:bg-white/15 focus-within:shadow-[0_0_12px_rgba(0,255,213,0.2)] transition">
                   <LockIcon />
                   <input
                     type={showConfirmPassword ? "text" : "password"}
@@ -761,12 +743,12 @@ function AuthScreen({
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#dcebf0]"
+                    className="w-full h-full bg-transparent border-none outline-none text-white text-xs placeholder-[#e3e9d8]"
                     required
                   />
                   <button
                     type="button"
-                    className="p-0 border-none bg-transparent text-[#e6fbff] cursor-pointer hover:text-[#36f4dd]"
+                    className="p-0 border-none bg-transparent text-[#eef2e6] cursor-pointer hover:text-[#b5cf8a]"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     aria-label={
                       showConfirmPassword
@@ -792,7 +774,7 @@ function AuthScreen({
               <div className="flex justify-end mb-1">
                 <button
                   type="button"
-                  className="border-none bg-transparent text-[#b7f5f3] text-xs cursor-pointer hover:underline"
+                  className="border-none bg-transparent text-[#dce8c8] text-xs cursor-pointer hover:underline"
                   onClick={() => alert(copy.resetPasswordAlert)}
                 >
                   {copy.forgotPassword}
@@ -802,17 +784,17 @@ function AuthScreen({
 
             <button
               type="submit"
-              className="w-full h-12 mt-2 rounded-full border border-white/75 bg-linear-to-r from-[#55f0b9] to-[#00dca8] text-[#00382e] text-sm font-bold cursor-pointer shadow-[0_0_16px_rgba(0,255,183,0.55)] hover:scale-[1.01] active:scale-[0.99] transition duration-200"
+              className="w-full h-12 mt-2 rounded-full border border-white/75 bg-linear-to-r from-[#8bc34a] to-[#8bc34a] text-[#22392a] text-sm font-bold cursor-pointer shadow-[0_0_16px_rgba(0,255,183,0.55)] hover:scale-[1.01] active:scale-[0.99] transition duration-200"
             >
               {mode === "signin" ? copy.signIn : copy.signUp}
             </button>
           </form>
 
-          <p className="mt-5 text-center text-xs text-[#e0f2f7]">
+          <p className="mt-5 text-center text-xs text-[#e3e9d8]">
             {mode === "signin" ? copy.newToApp : copy.existingAccount}
             <button
               type="button"
-              className="ml-2 border-none bg-transparent text-[#23e7d0] font-bold cursor-pointer hover:underline"
+              className="ml-2 border-none bg-transparent text-[#b5cf8a] font-bold cursor-pointer hover:underline"
               onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}
             >
               {mode === "signin" ? copy.switchToSignUp : copy.switchToSignIn}
@@ -821,7 +803,7 @@ function AuthScreen({
           <p className="mt-3 text-center text-xs">
             <button
               type="button"
-              className="border-none bg-transparent text-[#23e7d0] font-bold cursor-pointer hover:underline"
+              className="border-none bg-transparent text-[#b5cf8a] font-bold cursor-pointer hover:underline"
               onClick={() => setUseEmailLogin(false)}
             >
               Scan QR badge instead
@@ -925,95 +907,95 @@ function HomeView({
           <div className="flex items-center gap-2">
             <HydroLogo size={28} />
             <h1 className="text-xl font-bold tracking-tight text-white">
-              Hydro<span className="text-[#20e5dc]">Sense</span>
+              Hydro<span className="text-[#b5cf8a]">Sense</span>
             </h1>
           </div>
-          <span className="text-[10px] text-teal-200/70 tracking-wider">Dashboard</span>
+          <span className="text-[10px] text-stone-200/70 tracking-wider">Dashboard</span>
         </div>
 
         <button className="relative p-2 rounded-lg bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10">
           <Bell className="w-5 h-5" />
-          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#10DDA0]" />
+          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#7cb342]" />
         </button>
       </div>
 
       {/* Greeting Banner */}
-      <div className="rounded-2xl p-4 bg-linear-to-r from-[#003847]/80 to-[#002833]/90 border border-[#00e5f0]/20 flex items-center gap-3 backdrop-blur-md shadow-lg">
-        <div className="w-12 h-12 rounded-xl bg-[#10DDA0]/20 border border-[#10DDA0]/40 flex items-center justify-center text-[#10DDA0] shrink-0">
+      <div className="rounded-2xl p-4 bg-linear-to-r from-[#24392b]/80 to-[#1a2b20]/90 border border-[#a3c585]/20 flex items-center gap-3 backdrop-blur-md shadow-lg">
+        <div className="w-12 h-12 rounded-xl bg-[#7cb342]/20 border border-[#7cb342]/40 flex items-center justify-center text-[#7cb342] shrink-0">
           <User className="w-6 h-6" />
         </div>
         <div>
           <h2 className="text-base font-bold text-white leading-snug">
             {getTimeBasedGreeting(language)}, {user.name}!
           </h2>
-          <p className="text-xs text-teal-100/80">Your hydroponic system is online.</p>
+          <p className="text-xs text-stone-100/80">Your hydroponic system is online.</p>
         </div>
       </div>
 
       {/* Hydroponic Plant Banner Image */}
-      <div className="relative rounded-2xl overflow-hidden border border-[#00e5f0]/20 shadow-lg group">
+      <div className="relative rounded-2xl overflow-hidden border border-[#a3c585]/20 shadow-lg group">
         <img
           src="https://images.unsplash.com/photo-1558449028-b53a39d100fc?auto=format&fit=crop&w=800&q=80"
           alt="Hydroponic Crops"
           className="w-full h-32 lg:h-56 object-cover transition-transform duration-500 group-hover:scale-105"
         />
-        <div className="absolute inset-0 bg-linear-to-t from-[#00171f] via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-linear-to-t from-[#0f1a14] via-transparent to-transparent" />
         <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center">
           <span className="text-xs font-semibold text-white/90 bg-black/40 px-2.5 py-1 rounded-full backdrop-blur-md border border-white/10">
             System Status
           </span>
-          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#10DDA0]/20 border border-[#10DDA0]/50 text-[#10DDA0] text-xs font-medium backdrop-blur-md">
-            <span className="w-2 h-2 rounded-full bg-[#10DDA0] animate-pulse" />
+          <span className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7cb342]/20 border border-[#7cb342]/50 text-[#7cb342] text-xs font-medium backdrop-blur-md">
+            <span className="w-2 h-2 rounded-full bg-[#7cb342] animate-pulse" />
             Online
           </span>
         </div>
       </div>
 
       {/* Water Quality: pH, Temperature, EC/TDS */}
-      <div className="p-4 rounded-2xl bg-[#002a36]/40 border border-[#00e5f0]/20 backdrop-blur-md">
+      <div className="p-4 rounded-2xl bg-[#1c2e22]/40 border border-[#a3c585]/20 backdrop-blur-md">
       <div className="flex items-center gap-2 mb-3">
-        <Droplets className="w-4 h-4 text-[#00E5F0]" />
-        <h3 className="text-xs font-semibold text-teal-100 tracking-wider uppercase">Water Quality</h3>
+        <Droplets className="w-4 h-4 text-[#a3c585]" />
+        <h3 className="text-xs font-semibold text-stone-100 tracking-wider uppercase">Water Quality</h3>
       </div>
       <div className="grid grid-cols-3 gap-3 lg:gap-4">
         {/* pH Card */}
-        <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
+        <div className="p-3.5 rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
-            <Droplets className="w-5 h-5 text-[#00E5F0]" />
-            <span className="text-xs text-teal-100/80 font-medium">pH</span>
+            <Droplets className="w-5 h-5 text-[#a3c585]" />
+            <span className="text-xs text-stone-100/80 font-medium">pH</span>
           </div>
           <div className="text-2xl font-extrabold text-white my-1 font-mono tracking-tight">
             {telemetry.pH}
           </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#10DDA0]/20 text-[#10DDA0] text-[10px] font-semibold border border-[#10DDA0]/30">
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cb342]/20 text-[#7cb342] text-[10px] font-semibold border border-[#7cb342]/30">
             Normal
           </span>
         </div>
 
         {/* Temperature Card */}
-        <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
+        <div className="p-3.5 rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
-            <Thermometer className="w-5 h-5 text-[#00E5F0]" />
-            <span className="text-xs text-teal-100/80 font-medium">Temperature</span>
+            <Thermometer className="w-5 h-5 text-[#a3c585]" />
+            <span className="text-xs text-stone-100/80 font-medium">Temperature</span>
           </div>
           <div className="text-2xl font-extrabold text-white my-1 font-mono tracking-tight">
-            {telemetry.temp} <span className="text-base font-sans font-normal text-teal-200">°C</span>
+            {telemetry.temp} <span className="text-base font-sans font-normal text-stone-200">°C</span>
           </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#10DDA0]/20 text-[#10DDA0] text-[10px] font-semibold border border-[#10DDA0]/30">
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cb342]/20 text-[#7cb342] text-[10px] font-semibold border border-[#7cb342]/30">
             Normal
           </span>
         </div>
 
         {/* EC / TDS Card */}
-        <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
+        <div className="p-3.5 rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
-            <Zap className="w-5 h-5 text-[#00E5F0]" />
-            <span className="text-xs text-teal-100/80 font-medium">EC / TDS</span>
+            <Zap className="w-5 h-5 text-[#a3c585]" />
+            <span className="text-xs text-stone-100/80 font-medium">EC / TDS</span>
           </div>
           <div className="text-2xl font-extrabold text-white my-1 font-mono tracking-tight">
-            {telemetry.ec} <span className="text-xs font-sans font-normal text-teal-200">mS/cm</span>
+            {telemetry.ec} <span className="text-xs font-sans font-normal text-stone-200">mS/cm</span>
           </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#10DDA0]/20 text-[#10DDA0] text-[10px] font-semibold border border-[#10DDA0]/30">
+          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cb342]/20 text-[#7cb342] text-[10px] font-semibold border border-[#7cb342]/30">
             Normal
           </span>
         </div>
@@ -1023,13 +1005,13 @@ function HomeView({
       {/* Leaf Status (AI Analysis) Card */}
       <div
         onClick={onNavigateAnalytics}
-        className="cursor-pointer p-4 rounded-2xl bg-linear-to-r from-[#003340]/90 to-[#00222b]/90 border border-[#00e5f0]/30 backdrop-blur-md shadow-lg hover:border-[#10DDA0]/60 transition group"
+        className="cursor-pointer p-4 rounded-2xl bg-linear-to-r from-[#20352a]/90 to-[#18291f]/90 border border-[#a3c585]/30 backdrop-blur-md shadow-lg hover:border-[#7cb342]/60 transition group"
       >
         <div className="flex justify-between items-center mb-2">
-          <h3 className="text-xs font-semibold text-teal-100 tracking-wider uppercase">
+          <h3 className="text-xs font-semibold text-stone-100 tracking-wider uppercase">
             Leaf Status (AI Analysis)
           </h3>
-          <ChevronRight className="w-4 h-4 text-teal-300 group-hover:translate-x-1 transition" />
+          <ChevronRight className="w-4 h-4 text-stone-300 group-hover:translate-x-1 transition" />
         </div>
 
         <div className="flex items-center justify-between mt-3">
@@ -1037,17 +1019,17 @@ function HomeView({
             <img
               src="https://images.unsplash.com/photo-1622206151226-18ca2c9ab4a1?auto=format&fit=crop&w=200&q=80"
               alt="Lettuce Scan"
-              className="w-12 h-12 rounded-xl object-cover border border-[#10DDA0]/40"
+              className="w-12 h-12 rounded-xl object-cover border border-[#7cb342]/40"
             />
             <div>
               <div className="text-base font-bold text-white">Lettuce</div>
-              <div className="flex items-center gap-1 text-xs text-[#10DDA0] font-medium">
+              <div className="flex items-center gap-1 text-xs text-[#7cb342] font-medium">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Healthy (98%)</span>
               </div>
             </div>
           </div>
-          <span className="text-[10px] text-teal-200/60 bg-white/5 px-2 py-1 rounded-md border border-white/5">
+          <span className="text-[10px] text-stone-200/60 bg-white/5 px-2 py-1 rounded-md border border-white/5">
             Auto Scan: Active
           </span>
         </div>
@@ -1077,18 +1059,18 @@ function AnalyticsView({
       {/* View Header */}
       <div className="flex items-center justify-between py-2">
         <h2 className="text-lg font-bold text-white">Analytics & Insights</h2>
-        <span className="text-[11px] text-[#20e5dc] font-mono bg-[#00e5f0]/10 px-2.5 py-0.5 rounded-full border border-[#00e5f0]/20">
+        <span className="text-[11px] text-[#b5cf8a] font-mono bg-[#a3c585]/10 px-2.5 py-0.5 rounded-full border border-[#a3c585]/20">
           Live Sync
         </span>
       </div>
 
       {/* Sub-tab Switcher: Overview | Plant Health | Water Quality */}
-      <div className="grid grid-cols-3 p-1 rounded-xl bg-[#00232e] border border-white/10 text-xs">
+      <div className="grid grid-cols-3 p-1 rounded-xl bg-[#18291f] border border-white/10 text-xs">
         <button
           onClick={() => setSubTab("overview")}
           className={`py-2 rounded-lg font-medium transition ${
             subTab === "overview"
-              ? "bg-[#10DDA0] text-[#002e23] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
+              ? "bg-[#7cb342] text-[#1e3324] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
               : "text-slate-300 hover:text-white"
           }`}
         >
@@ -1098,7 +1080,7 @@ function AnalyticsView({
           onClick={() => setSubTab("plant")}
           className={`py-2 rounded-lg font-medium transition ${
             subTab === "plant"
-              ? "bg-[#10DDA0] text-[#002e23] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
+              ? "bg-[#7cb342] text-[#1e3324] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
               : "text-slate-300 hover:text-white"
           }`}
         >
@@ -1108,7 +1090,7 @@ function AnalyticsView({
           onClick={() => setSubTab("water")}
           className={`py-2 rounded-lg font-medium transition ${
             subTab === "water"
-              ? "bg-[#10DDA0] text-[#002e23] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
+              ? "bg-[#7cb342] text-[#1e3324] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
               : "text-slate-300 hover:text-white"
           }`}
         >
@@ -1117,17 +1099,17 @@ function AnalyticsView({
       </div>
 
       {/* Sensor Trends (Last 24 Hours) - Interactive Chart */}
-      <div className="p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg">
+      <div className="p-4 rounded-2xl bg-[#1c2e22]/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
         <div className="flex justify-between items-center mb-3">
           <h3 className="text-xs font-bold text-white tracking-wide">
-            Sensor Trends <span className="text-teal-200/60 font-normal">(Last 24 Hours)</span>
+            Sensor Trends <span className="text-stone-200/60 font-normal">(Last 24 Hours)</span>
           </h3>
         </div>
 
         {/* Legend */}
-        <div className="flex items-center gap-4 text-[11px] mb-3 text-teal-100">
+        <div className="flex items-center gap-4 text-[11px] mb-3 text-stone-100">
           <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#00E5F0]" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#a3c585]" />
             <span>pH</span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1146,8 +1128,8 @@ function AnalyticsView({
             <AreaChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorPH" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#00E5F0" stopOpacity={0.4} />
-                  <stop offset="95%" stopColor="#00E5F0" stopOpacity={0} />
+                  <stop offset="5%" stopColor="#a3c585" stopOpacity={0.4} />
+                  <stop offset="95%" stopColor="#a3c585" stopOpacity={0} />
                 </linearGradient>
                 <linearGradient id="colorTemp" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#FFB800" stopOpacity={0.4} />
@@ -1158,13 +1140,13 @@ function AnalyticsView({
                   <stop offset="95%" stopColor="#A855F7" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#00e5f0" strokeOpacity={0.1} />
-              <XAxis dataKey="time" stroke="#719ba3" fontSize={10} tickLine={false} />
-              <YAxis stroke="#719ba3" fontSize={10} tickLine={false} domain={[0, 30]} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#a3c585" strokeOpacity={0.1} />
+              <XAxis dataKey="time" stroke="#8f9c82" fontSize={10} tickLine={false} />
+              <YAxis stroke="#8f9c82" fontSize={10} tickLine={false} domain={[0, 30]} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#001a22",
-                  borderColor: "#00e5f0",
+                  backgroundColor: "#111d15",
+                  borderColor: "#a3c585",
                   borderRadius: "8px",
                   fontSize: "11px",
                   color: "#fff",
@@ -1172,7 +1154,7 @@ function AnalyticsView({
               />
               <Area type="monotone" dataKey="temp" stroke="#FFB800" strokeWidth={2} fillOpacity={1} fill="url(#colorTemp)" />
               <Area type="monotone" dataKey="EC" stroke="#A855F7" strokeWidth={2} fillOpacity={1} fill="url(#colorEC)" />
-              <Area type="monotone" dataKey="pH" stroke="#00E5F0" strokeWidth={2} fillOpacity={1} fill="url(#colorPH)" />
+              <Area type="monotone" dataKey="pH" stroke="#a3c585" strokeWidth={2} fillOpacity={1} fill="url(#colorPH)" />
             </AreaChart>
           </ResponsiveContainer>
         </div>
@@ -1185,19 +1167,19 @@ function AnalyticsView({
       <SavedSnapshots systemId={user.systemId} />
 
       {/* Anomaly Detection Card */}
-      <div className="p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg">
+      <div className="p-4 rounded-2xl bg-[#1c2e22]/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
         <div className="flex items-center gap-2 mb-3">
-          <ShieldCheck className="w-4 h-4 text-[#10DDA0]" />
+          <ShieldCheck className="w-4 h-4 text-[#7cb342]" />
           <h3 className="text-xs font-bold text-white tracking-wide">Anomaly Detection</h3>
         </div>
 
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#10DDA0]/20 border border-[#10DDA0]/40 flex items-center justify-center text-[#10DDA0] shrink-0 mt-0.5">
+          <div className="w-10 h-10 rounded-xl bg-[#7cb342]/20 border border-[#7cb342]/40 flex items-center justify-center text-[#7cb342] shrink-0 mt-0.5">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs font-bold text-[#10DDA0]">No anomaly detected</div>
-            <p className="text-[11px] text-teal-100/80 leading-relaxed mt-1">
+            <div className="text-xs font-bold text-[#7cb342]">No anomaly detected</div>
+            <p className="text-[11px] text-stone-100/80 leading-relaxed mt-1">
               Water quality and environmental conditions are within normal target parameters.
             </p>
           </div>
@@ -1215,7 +1197,7 @@ function CameraView({ systemId }: { systemId: string }) {
     <div className="space-y-4 animate-fadeIn">
       <div className="flex justify-between items-center py-2">
         <h2 className="text-lg font-bold text-white">Plant Monitoring</h2>
-        <span className="text-[11px] text-teal-200/60">Live camera</span>
+        <span className="text-[11px] text-stone-200/60">Live camera</span>
       </div>
       <PlantCamera systemId={systemId} />
     </div>
@@ -1277,20 +1259,20 @@ function AlertsView({ user }: { user: UserData }) {
     <div className="space-y-4 animate-fadeIn">
       <div className="flex justify-between items-center py-2">
         <h2 className="text-lg font-bold text-white">System Alerts</h2>
-        <span className="text-xs text-teal-200/70">3 Notifications</span>
+        <span className="text-xs text-stone-200/70">3 Notifications</span>
       </div>
 
       <div className="space-y-2.5">
         {alerts.map((item) => (
           <div
             key={item.id}
-            className="p-3.5 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/20 backdrop-blur-md flex items-start gap-3"
+            className="p-3.5 rounded-2xl bg-[#1c2e22]/80 border border-[#a3c585]/20 backdrop-blur-md flex items-start gap-3"
           >
             <div
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
                 item.type === "warning"
                   ? "bg-amber-500/20 text-amber-400 border border-amber-500/40"
-                  : "bg-[#10DDA0]/20 text-[#10DDA0] border border-[#10DDA0]/40"
+                  : "bg-[#7cb342]/20 text-[#7cb342] border border-[#7cb342]/40"
               }`}
             >
               {item.type === "warning" ? (
@@ -1302,14 +1284,14 @@ function AlertsView({ user }: { user: UserData }) {
             <div className="flex-1">
               <div className="flex justify-between items-start">
                 <h4 className="text-xs font-bold text-white">{item.title}</h4>
-                <span className="text-[10px] text-teal-200/50">{item.time}</span>
+                <span className="text-[10px] text-stone-200/50">{item.time}</span>
               </div>
-              <p className="text-xs text-teal-100/80 mt-1 leading-relaxed">{item.desc}</p>
+              <p className="text-xs text-stone-100/80 mt-1 leading-relaxed">{item.desc}</p>
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 <button
                   onClick={() => sendAlert(item)}
                   disabled={sendState[item.id]?.status === "sending"}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#10DDA0] text-[#00382e] text-xs font-bold hover:bg-[#00F5B5] disabled:opacity-60 disabled:cursor-wait transition"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#7cb342] text-[#22392a] text-xs font-bold hover:bg-[#8bc34a] disabled:opacity-60 disabled:cursor-wait transition"
                 >
                   <Mail className="w-3.5 h-3.5" />
                   {sendState[item.id]?.status === "sending"
@@ -1319,7 +1301,7 @@ function AlertsView({ user }: { user: UserData }) {
                       : "Send"}
                 </button>
                 {sendState[item.id]?.status === "sent" && (
-                  <span className="text-[11px] text-[#10DDA0]">Sent to {sendState[item.id]?.message || user.email}</span>
+                  <span className="text-[11px] text-[#7cb342]">Sent to {sendState[item.id]?.message || user.email}</span>
                 )}
                 {sendState[item.id]?.status === "error" && (
                   <span className="text-[11px] text-red-400">{sendState[item.id]?.message}</span>
@@ -1380,7 +1362,7 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
     setTimeout(() => setSaved(false), 1500);
   }
 
-  const section = "rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/20 backdrop-blur-md overflow-hidden";
+  const section = "rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/20 backdrop-blur-md overflow-hidden";
   const row = "flex items-center justify-between gap-4 px-4 py-3.5";
 
   return (
@@ -1388,26 +1370,26 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
       <div className="flex justify-between items-center py-2">
         <div>
           <h2 className="text-lg font-bold text-white">Settings</h2>
-          <p className="text-xs text-teal-200/60">Manage your account and app preferences.</p>
+          <p className="text-xs text-stone-200/60">Manage your account and app preferences.</p>
         </div>
-        <span className={`text-[11px] text-[#10DDA0] transition-opacity ${saved ? "opacity-100" : "opacity-0"}`}>
+        <span className={`text-[11px] text-[#7cb342] transition-opacity ${saved ? "opacity-100" : "opacity-0"}`}>
           Saved
         </span>
       </div>
 
       {/* Account */}
       <div className={section}>
-        <div className="px-4 pt-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40">Account</div>
+        <div className="px-4 pt-4 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40">Account</div>
         <div className="px-4 pb-4 flex items-center gap-4">
-          <div className="w-14 h-14 rounded-2xl bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-xl font-bold flex items-center justify-center">
+          <div className="w-14 h-14 rounded-2xl bg-linear-to-br from-[#7cb342] to-[#d4a373] text-[#132118] text-xl font-bold flex items-center justify-center">
             {user.name.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
             <div className="text-base font-bold text-white truncate">{user.name}</div>
-            <div className="text-xs text-teal-100/70 truncate">{user.email}</div>
+            <div className="text-xs text-stone-100/70 truncate">{user.email}</div>
             <div className="mt-1 flex gap-1.5">
-              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] text-teal-100/70">{user.role}</span>
-              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-teal-100/70">{user.systemId}</span>
+              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] text-stone-100/70">{user.role}</span>
+              <span className="px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-[10px] font-mono text-stone-100/70">{user.systemId}</span>
             </div>
           </div>
         </div>
@@ -1415,7 +1397,7 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
 
       {/* Notifications */}
       <div className={section}>
-        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40">Notifications</div>
+        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40">Notifications</div>
         <div className="divide-y divide-white/5">
           <SettingToggle
             className={row}
@@ -1443,12 +1425,12 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
 
       {/* Display */}
       <div className={section}>
-        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40">Display</div>
+        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40">Display</div>
         <div className="divide-y divide-white/5">
           <div className={row}>
             <div>
               <div className="text-sm font-medium text-white">Temperature unit</div>
-              <div className="text-xs text-teal-200/50">Used on the dashboard and reports</div>
+              <div className="text-xs text-stone-200/50">Used on the dashboard and reports</div>
             </div>
             <div className="flex rounded-lg border border-white/10 overflow-hidden">
               {(["C", "F"] as const).map((u) => (
@@ -1456,7 +1438,7 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
                   key={u}
                   onClick={() => update("tempUnit", u)}
                   className={`w-12 h-9 text-sm font-semibold transition ${
-                    settings.tempUnit === u ? "bg-[#10DDA0] text-[#00382e]" : "text-teal-200/70 hover:bg-white/5"
+                    settings.tempUnit === u ? "bg-[#7cb342] text-[#22392a]" : "text-stone-200/70 hover:bg-white/5"
                   }`}
                 >
                   °{u}
@@ -1467,12 +1449,12 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
           <div className={row}>
             <div>
               <div className="text-sm font-medium text-white">Sensor refresh</div>
-              <div className="text-xs text-teal-200/50">How often live readings update</div>
+              <div className="text-xs text-stone-200/50">How often live readings update</div>
             </div>
             <select
               value={settings.refreshSeconds}
               onChange={(e) => update("refreshSeconds", Number(e.target.value))}
-              className="h-9 px-3 rounded-lg bg-[#00212b] border border-white/10 text-sm text-teal-50 outline-none focus:border-[#10DDA0]"
+              className="h-9 px-3 rounded-lg bg-[#132118] border border-white/10 text-sm text-stone-50 outline-none focus:border-[#7cb342]"
             >
               {[1, 3, 5, 10, 30].map((n) => (
                 <option key={n} value={n}>
@@ -1489,7 +1471,7 @@ function SettingsView({ user, onLogout }: { user: UserData; onLogout: () => void
         <div className={row}>
           <div>
             <div className="text-sm font-medium text-white">Sign out</div>
-            <div className="text-xs text-teal-200/50">Sign out of HydroSense on this device</div>
+            <div className="text-xs text-stone-200/50">Sign out of HydroSense on this device</div>
           </div>
           <button
             onClick={onLogout}
@@ -1520,14 +1502,14 @@ function SettingToggle({
     <div className={className}>
       <div className="min-w-0">
         <div className="text-sm font-medium text-white">{title}</div>
-        <div className="text-xs text-teal-200/50 truncate">{desc}</div>
+        <div className="text-xs text-stone-200/50 truncate">{desc}</div>
       </div>
       <button
         role="switch"
         aria-checked={checked}
         aria-label={title}
         onClick={() => onChange(!checked)}
-        className={`relative w-11 h-6 rounded-full shrink-0 transition ${checked ? "bg-[#10DDA0]" : "bg-white/15"}`}
+        className={`relative w-11 h-6 rounded-full shrink-0 transition ${checked ? "bg-[#7cb342]" : "bg-white/15"}`}
       >
         <span
           className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
@@ -1607,14 +1589,14 @@ function ProfileModal({
       aria-label="User profile"
     >
       <div
-        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#001f28] border border-[#00e5f0]/25 shadow-2xl"
+        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#15241a] border border-[#a3c585]/25 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Banner */}
-        <div className="relative h-24 bg-linear-to-r from-[#10DDA0]/30 via-[#20b8e5]/25 to-[#003847]">
+        <div className="relative h-24 bg-linear-to-r from-[#7cb342]/30 via-[#d4a373]/25 to-[#24392b]">
           <button
             onClick={onClose}
-            className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/30 text-teal-100 hover:bg-black/50 transition"
+            className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/30 text-stone-100 hover:bg-black/50 transition"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -1623,7 +1605,7 @@ function ProfileModal({
 
         {/* Identity */}
         <div className="px-6 -mt-10">
-          <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-3xl font-bold flex items-center justify-center border-4 border-[#001f28] shadow-lg">
+          <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-[#7cb342] to-[#d4a373] text-[#132118] text-3xl font-bold flex items-center justify-center border-4 border-[#15241a] shadow-lg">
             {(name || user.name).charAt(0).toUpperCase()}
           </div>
 
@@ -1642,11 +1624,11 @@ function ProfileModal({
                       setEditing(false);
                     }
                   }}
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white/5 border border-[#20e5dc]/40 text-white text-base font-bold outline-none focus:border-[#10DDA0]"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white/5 border border-[#b5cf8a]/40 text-white text-base font-bold outline-none focus:border-[#7cb342]"
                 />
                 <button
                   onClick={saveName}
-                  className="p-2 rounded-lg bg-[#10DDA0]/20 text-[#10DDA0] hover:bg-[#10DDA0]/30 transition"
+                  className="p-2 rounded-lg bg-[#7cb342]/20 text-[#7cb342] hover:bg-[#7cb342]/30 transition"
                   aria-label="Save name"
                 >
                   <Check className="w-4 h-4" />
@@ -1657,7 +1639,7 @@ function ProfileModal({
                 <h3 className="text-xl font-bold text-white truncate">{user.name}</h3>
                 <button
                   onClick={() => setEditing(true)}
-                  className="p-1.5 rounded-lg text-teal-200/60 hover:text-[#10DDA0] hover:bg-white/5 transition"
+                  className="p-1.5 rounded-lg text-stone-200/60 hover:text-[#7cb342] hover:bg-white/5 transition"
                   aria-label="Edit name"
                   title="Edit name"
                 >
@@ -1666,19 +1648,19 @@ function ProfileModal({
               </>
             )}
           </div>
-          <p className="text-xs text-teal-200/70">{user.email}</p>
+          <p className="text-xs text-stone-200/70">{user.email}</p>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               onClick={copyId}
-              className="flex items-center gap-1.5 text-[11px] bg-[#10DDA0]/15 text-[#10DDA0] px-2.5 py-1 rounded-full font-mono border border-[#10DDA0]/30 hover:bg-[#10DDA0]/25 transition"
+              className="flex items-center gap-1.5 text-[11px] bg-[#7cb342]/15 text-[#7cb342] px-2.5 py-1 rounded-full font-mono border border-[#7cb342]/30 hover:bg-[#7cb342]/25 transition"
               title="Copy System ID"
             >
               {user.systemId}
               {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
             </button>
-            <span className="flex items-center gap-1.5 text-[11px] text-[#10DDA0] px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#10DDA0] animate-pulse" />
+            <span className="flex items-center gap-1.5 text-[11px] text-[#7cb342] px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#7cb342] animate-pulse" />
               System online
             </span>
           </div>
@@ -1686,12 +1668,12 @@ function ProfileModal({
 
         {/* Account details */}
         <div className="px-6 mt-5">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40 mb-2">Account details</div>
-          <div className="rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/15 divide-y divide-white/5">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40 mb-2">Account details</div>
+          <div className="rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/15 divide-y divide-white/5">
             {details.map((d) => (
               <div key={d.label} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
-                <div className="flex items-center gap-2.5 text-teal-200/70">
-                  <span className="text-[#20e5dc]">{d.icon}</span>
+                <div className="flex items-center gap-2.5 text-stone-200/70">
+                  <span className="text-[#b5cf8a]">{d.icon}</span>
                   {d.label}
                 </div>
                 <span className="text-slate-100 truncate text-right">{d.value}</span>
@@ -1702,8 +1684,8 @@ function ProfileModal({
 
         {/* Quick links */}
         <div className="px-6 mt-5">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40 mb-2">Quick links</div>
-          <div className="rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/15 p-1.5 space-y-0.5">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40 mb-2">Quick links</div>
+          <div className="rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/15 p-1.5 space-y-0.5">
             {links.map((l) => (
               <button
                 key={l.label}
@@ -1711,13 +1693,13 @@ function ProfileModal({
                 className="w-full p-3 rounded-xl hover:bg-white/5 flex items-center justify-between text-left transition"
               >
                 <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-[#20e5dc]/10 text-[#20e5dc] flex items-center justify-center">{l.icon}</span>
+                  <span className="w-8 h-8 rounded-lg bg-[#b5cf8a]/10 text-[#b5cf8a] flex items-center justify-center">{l.icon}</span>
                   <div>
                     <div className="text-xs font-medium text-slate-100">{l.label}</div>
-                    <div className="text-[11px] text-teal-200/50">{l.desc}</div>
+                    <div className="text-[11px] text-stone-200/50">{l.desc}</div>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-teal-300" />
+                <ChevronRight className="w-4 h-4 text-stone-300" />
               </button>
             ))}
           </div>
@@ -1757,21 +1739,21 @@ function NavItem({
       onClick={onClick}
       className={`relative flex flex-col items-center gap-1 transition lg:w-full lg:flex-row lg:gap-3 lg:px-3 lg:h-11 lg:rounded-xl ${
         active
-          ? "text-[#10DDA0] lg:bg-linear-to-r lg:from-[#10DDA0]/15 lg:to-transparent lg:shadow-[inset_3px_0_0_#10DDA0]"
-          : "text-teal-200/50 hover:text-teal-200 lg:hover:bg-white/5"
+          ? "text-[#7cb342] lg:bg-linear-to-r lg:from-[#7cb342]/15 lg:to-transparent lg:shadow-[inset_3px_0_0_#7cb342]"
+          : "text-stone-200/50 hover:text-stone-200 lg:hover:bg-white/5"
       }`}
     >
       <div className="relative">
         {icon}
         {badge && (
-          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#10DDA0] text-[#002a36] text-[9px] font-bold flex items-center justify-center">
+          <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-[#7cb342] text-[#1c2e22] text-[9px] font-bold flex items-center justify-center">
             {badge}
           </span>
         )}
       </div>
       <span className="text-[10px] lg:text-sm font-medium">{label}</span>
       {active && (
-        <span className="w-1 h-1 rounded-full bg-[#10DDA0] absolute -bottom-1 lg:hidden" />
+        <span className="w-1 h-1 rounded-full bg-[#7cb342] absolute -bottom-1 lg:hidden" />
       )}
     </button>
   );

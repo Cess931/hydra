@@ -12,7 +12,7 @@ type Snapshot = {
 };
 
 const healthColor = (h: number) =>
-  h >= 85 ? "text-[#10DDA0]" : h >= 65 ? "text-yellow-300" : h >= 40 ? "text-orange-400" : "text-red-400";
+  h >= 85 ? "text-[#7cb342]" : h >= 65 ? "text-yellow-300" : h >= 40 ? "text-orange-400" : "text-red-400";
 
 // Snapshot AI pictures saved to this farmer's account (taken every minute on Plant Monitoring)
 export default function SavedSnapshots({ systemId }: { systemId: string }) {
@@ -39,17 +39,17 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
   }, [load]);
 
   return (
-    <div className="p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg">
+    <div className="p-4 rounded-2xl bg-[#1c2e22]/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <Camera className="w-4 h-4 text-[#10DDA0]" />
+          <Camera className="w-4 h-4 text-[#7cb342]" />
           <h3 className="text-xs font-bold text-white tracking-wide">Saved Snapshots</h3>
         </div>
-        <span className="text-[10px] text-teal-200/50">Snapshot AI every minute · this account</span>
+        <span className="text-[10px] text-stone-200/50">Snapshot AI every minute · this account</span>
       </div>
 
       {snapshots.length === 0 ? (
-        <p className="text-xs text-teal-200/50 py-6 text-center">
+        <p className="text-xs text-stone-200/50 py-6 text-center">
           No snapshots yet. Open Plant Monitoring with the camera live — a picture is saved every minute.
         </p>
       ) : (
@@ -61,7 +61,7 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
                 setOpen(s);
                 setShowOverlay(false);
               }}
-              className="relative rounded-xl overflow-hidden border border-white/10 bg-black text-left hover:border-[#10DDA0]/50 transition"
+              className="relative rounded-xl overflow-hidden border border-white/10 bg-black text-left hover:border-[#7cb342]/50 transition"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={s.image} alt="Plant snapshot" className="w-full aspect-video object-cover" />
@@ -84,14 +84,14 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
         <div className="fixed inset-0 z-60 flex items-center justify-center p-4" onClick={() => setOpen(null)}>
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
           <div
-            className="relative w-full max-w-3xl rounded-2xl overflow-hidden bg-[#00212b] border border-[#00e5f0]/25 shadow-2xl"
+            className="relative w-full max-w-3xl rounded-2xl overflow-hidden bg-[#132118] border border-[#a3c585]/25 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-white/5">
               <div className="text-sm font-semibold text-white">
                 Snapshot · {new Date(open.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
               </div>
-              <button onClick={() => setOpen(null)} className="text-teal-200/60 hover:text-white" aria-label="Close">
+              <button onClick={() => setOpen(null)} className="text-stone-200/60 hover:text-white" aria-label="Close">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -102,7 +102,7 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
               className="w-full max-h-[60vh] object-contain bg-black"
             />
             <div className="px-4 py-3 flex flex-wrap items-center gap-3 justify-between">
-              <div className="flex gap-4 text-xs text-teal-100/80">
+              <div className="flex gap-4 text-xs text-stone-100/80">
                 <span>
                   Health <b className={healthColor(open.analysis.health)}>{open.analysis.health}</b>
                 </span>
@@ -122,14 +122,14 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
               <div className="flex gap-2">
                 <button
                   onClick={() => setShowOverlay((v) => !v)}
-                  className="h-8 px-3 rounded-lg border border-white/10 text-teal-100 text-[11px] font-semibold hover:bg-white/5"
+                  className="h-8 px-3 rounded-lg border border-white/10 text-stone-100 text-[11px] font-semibold hover:bg-white/5"
                 >
                   {showOverlay ? "Show photo" : "Show highlights"}
                 </button>
                 <a
                   href={showOverlay ? open.overlay : open.image}
                   download={`hydra-snapshot-${open.t}.jpg`}
-                  className="h-8 px-3 rounded-lg bg-[#10DDA0] text-[#00382e] text-[11px] font-bold flex items-center gap-1.5 hover:bg-[#00F5B5]"
+                  className="h-8 px-3 rounded-lg bg-[#7cb342] text-[#22392a] text-[11px] font-bold flex items-center gap-1.5 hover:bg-[#8bc34a]"
                 >
                   <Download className="w-3.5 h-3.5" /> Download
                 </a>

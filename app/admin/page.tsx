@@ -94,7 +94,7 @@ function initials(name: string) {
 
 // ---------- shared styles ----------
 const field =
-  "w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#10DDA0] focus:ring-4 focus:ring-[#10DDA0]/15";
+  "w-full h-11 px-3.5 rounded-lg border border-slate-200 bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#7cb342] focus:ring-4 focus:ring-[#7cb342]/15";
 const primaryBtn =
   "inline-flex items-center justify-center gap-2 h-11 px-5 rounded-lg bg-[#0fbf8c] text-white text-sm font-semibold shadow-sm hover:bg-[#0aa87a] disabled:opacity-60 disabled:cursor-not-allowed transition";
 const ghostBtn =
@@ -158,24 +158,24 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
   return (
     <main className="min-h-screen grid lg:grid-cols-2 bg-white font-sans">
       {/* Brand panel */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-linear-to-br from-[#00212b] via-[#003340] to-[#00171f] text-white relative overflow-hidden">
-        <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#10DDA0]/10 blur-3xl" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 rounded-full bg-[#20e5dc]/10 blur-3xl" />
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-linear-to-br from-[#132118] via-[#20352a] to-[#0f1a14] text-white relative overflow-hidden">
+        <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#7cb342]/10 blur-3xl" />
+        <div className="absolute bottom-0 left-0 w-80 h-80 rounded-full bg-[#b5cf8a]/10 blur-3xl" />
         <div className="relative flex items-center gap-2 text-xl font-bold">
           <Logo />
-          Hydro<span className="text-[#20e5dc] -ml-2">Sense</span>
+          Hydro<span className="text-[#b5cf8a] -ml-2">Sense</span>
         </div>
         <div className="relative">
           <h2 className="text-4xl font-bold leading-tight">
             Manage your growers
             <br />
-            <span className="text-[#10DDA0]">from one place.</span>
+            <span className="text-[#7cb342]">from one place.</span>
           </h2>
-          <p className="mt-4 text-teal-100/70 max-w-md">
+          <p className="mt-4 text-stone-100/70 max-w-md">
             Issue QR sign-in badges and send system alerts to every HydroSense client.
           </p>
         </div>
-        <p className="relative text-xs text-teal-100/40">HydroSense Admin Console</p>
+        <p className="relative text-xs text-stone-100/40">HydroSense Admin Console</p>
       </div>
 
       {/* Form */}
@@ -185,7 +185,7 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
             <Logo />
             Hydro<span className="text-[#0fbf8c] -ml-2">Sense</span>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#10DDA0]/10 text-[#0a9f78] text-xs font-semibold mb-4">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#7cb342]/10 text-[#0a9f78] text-xs font-semibold mb-4">
             <ShieldCheck className="w-3.5 h-3.5" /> Admin access
           </div>
           <h1 className="text-3xl font-bold text-slate-900">Welcome back</h1>
@@ -235,8 +235,8 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
 function Logo() {
   return (
     <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 2l7 9-7 4-7-4 7-9z" fill="#10DDA0" />
-      <path d="M5 11l7 4 7-4-7 11-7-11z" fill="#20e5dc" opacity="0.7" />
+      <path d="M12 2l7 9-7 4-7-4 7-9z" fill="#7cb342" />
+      <path d="M5 11l7 4 7-4-7 11-7-11z" fill="#b5cf8a" opacity="0.7" />
     </svg>
   );
 }
@@ -327,7 +327,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
     <div className="min-h-screen bg-slate-100 text-slate-900 font-sans lg:flex">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#00212b] text-teal-50 flex flex-col transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#132118] text-stone-50 flex flex-col transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen ${
           menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -335,15 +335,15 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
           <div className="flex items-center gap-2 text-lg font-bold text-white">
             <Logo />
             <span>
-              Hydro<span className="text-[#20e5dc]">Sense</span>
+              Hydro<span className="text-[#b5cf8a]">Sense</span>
             </span>
           </div>
-          <button className="lg:hidden text-teal-100/70" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+          <button className="lg:hidden text-stone-100/70" onClick={() => setMenuOpen(false)} aria-label="Close menu">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="px-4 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-teal-100/40">
+        <div className="px-4 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-stone-100/40">
           Admin
         </div>
         <nav className="px-3 flex flex-col gap-1">
@@ -353,8 +353,8 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
               onClick={() => go(item.id)}
               className={`flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium transition ${
                 section === item.id
-                  ? "bg-[#10DDA0]/15 text-[#10DDA0]"
-                  : "text-teal-100/70 hover:bg-white/5 hover:text-white"
+                  ? "bg-[#7cb342]/15 text-[#7cb342]"
+                  : "text-stone-100/70 hover:bg-white/5 hover:text-white"
               }`}
             >
               {item.icon}
@@ -366,13 +366,13 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
         <div className="mt-auto p-3 border-t border-white/10 flex flex-col gap-1">
           <Link
             href="/"
-            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-teal-100/70 hover:bg-white/5 hover:text-white"
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-100/70 hover:bg-white/5 hover:text-white"
           >
             <ArrowLeft className="w-4.5 h-4.5" /> Back to app
           </Link>
           <button
             onClick={onLogout}
-            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-teal-100/70 hover:bg-red-500/10 hover:text-red-300"
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-100/70 hover:bg-red-500/10 hover:text-red-300"
           >
             <LogOut className="w-4.5 h-4.5" /> Log out
           </button>
@@ -399,7 +399,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
               <div className="text-sm font-semibold">Administrator</div>
               <div className="text-xs text-slate-500">HydroSense</div>
             </div>
-            <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-white text-sm font-bold flex items-center justify-center">
+            <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#7cb342] to-[#d4a373] text-white text-sm font-bold flex items-center justify-center">
               A
             </div>
           </div>
@@ -840,7 +840,7 @@ function DroidCamSetup({
           { n: 3, t: "Enter the IP below", d: "Type the Wi-Fi IP and port (usually 4747) shown in the app, then Test and Save." },
         ].map((step) => (
           <div key={step.n} className="flex gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#10DDA0]/15 text-[#0a9f78] text-sm font-bold flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-full bg-[#7cb342]/15 text-[#0a9f78] text-sm font-bold flex items-center justify-center shrink-0">
               {step.n}
             </div>
             <div>
@@ -960,7 +960,7 @@ function CameraRow({
             </span>
           </span>
           <input
-            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#10DDA0] focus:ring-4 focus:ring-[#10DDA0]/15"
+            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#7cb342] focus:ring-4 focus:ring-[#7cb342]/15"
             placeholder="192.168.1.5"
             inputMode="decimal"
             value={host}
@@ -970,7 +970,7 @@ function CameraRow({
         <label className="w-24 shrink-0">
           <span className="block mb-1 text-[11px] font-semibold text-slate-500">Port</span>
           <input
-            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#10DDA0] focus:ring-4 focus:ring-[#10DDA0]/15"
+            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#7cb342] focus:ring-4 focus:ring-[#7cb342]/15"
             placeholder="4747"
             inputMode="numeric"
             value={port}
@@ -1029,7 +1029,7 @@ function CameraPreview({ host, port }: { host: string; port: number }) {
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6 text-slate-300">
             {state === "loading" ? (
               <>
-                <span className="w-7 h-7 rounded-full border-2 border-[#10DDA0] border-t-transparent animate-spin" />
+                <span className="w-7 h-7 rounded-full border-2 border-[#7cb342] border-t-transparent animate-spin" />
                 <span className="text-sm">Connecting to DroidCam...</span>
               </>
             ) : (
@@ -1120,7 +1120,7 @@ function ComposeForm({ clients, onSent }: { clients: Client[]; onSent: () => voi
           <div className="grid grid-cols-2 gap-2">
             {[
               { v: "warning", label: "Action needed", cls: "border-amber-400 bg-amber-50 text-amber-700" },
-              { v: "info", label: "Update", cls: "border-[#10DDA0] bg-emerald-50 text-emerald-700" },
+              { v: "info", label: "Update", cls: "border-[#7cb342] bg-emerald-50 text-emerald-700" },
             ].map((o) => (
               <button
                 key={o.v}
@@ -1352,7 +1352,7 @@ function AlertList({ entries }: { entries: LogEntry[] }) {
       {entries.map((a) => (
         <li key={a.id} className="px-5 py-3 flex items-center gap-3">
           <span
-            className={`w-2 h-2 rounded-full shrink-0 ${a.status === "failed" ? "bg-red-500" : "bg-[#10DDA0]"}`}
+            className={`w-2 h-2 rounded-full shrink-0 ${a.status === "failed" ? "bg-red-500" : "bg-[#7cb342]"}`}
           />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium truncate">{a.subject}</div>
@@ -1367,7 +1367,7 @@ function AlertList({ entries }: { entries: LogEntry[] }) {
 
 function Avatar({ name }: { name: string }) {
   return (
-    <div className="w-9 h-9 rounded-full bg-[#10DDA0]/15 text-[#0a9f78] text-xs font-bold flex items-center justify-center shrink-0">
+    <div className="w-9 h-9 rounded-full bg-[#7cb342]/15 text-[#0a9f78] text-xs font-bold flex items-center justify-center shrink-0">
       {initials(name) || "?"}
     </div>
   );

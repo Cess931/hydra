@@ -197,7 +197,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     <div className="space-y-4">
       {/* Viewport: full width, shaped like the real video */}
       <div
-        className="relative w-full mx-auto rounded-2xl overflow-hidden border border-[#00e5f0]/30 shadow-xl bg-black"
+        className="relative w-full mx-auto rounded-2xl overflow-hidden border border-[#a3c585]/30 shadow-xl bg-black"
         style={{ aspectRatio: String(ratio), maxHeight: "78vh", maxWidth: `calc(78vh * ${ratio})` }}
       >
         {streamUrl && (
@@ -220,22 +220,22 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
         {!live && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6">
-            <div className="w-14 h-14 rounded-2xl bg-[#10DDA0]/10 border border-[#10DDA0]/30 flex items-center justify-center text-[#10DDA0]">
+            <div className="w-14 h-14 rounded-2xl bg-[#7cb342]/10 border border-[#7cb342]/30 flex items-center justify-center text-[#7cb342]">
               {status === "loading" || status === "connecting" || status === "error" ? (
-                <span className="w-6 h-6 rounded-full border-2 border-[#10DDA0] border-t-transparent animate-spin" />
+                <span className="w-6 h-6 rounded-full border-2 border-[#7cb342] border-t-transparent animate-spin" />
               ) : status === "unassigned" ? (
                 <Smartphone className="w-7 h-7" />
               ) : (
                 <Video className="w-7 h-7" />
               )}
             </div>
-            <p className="text-sm text-teal-100/80 max-w-sm">{message[status]}</p>
+            <p className="text-sm text-stone-100/80 max-w-sm">{message[status]}</p>
           </div>
         )}
 
         {flash && <div className="absolute inset-0 bg-white/70 pointer-events-none" />}
 
-        <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-[10px] font-mono text-teal-200">
+        <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-[10px] font-mono text-stone-200">
           CAM 01{assigned ? ` · ${assigned.host}` : ""}
         </div>
         {live && (
@@ -250,7 +250,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           <button
             onClick={snapshotAI}
             disabled={!live || saving}
-            className="inline-flex items-center gap-1.5 bg-[#10DDA0] text-[#00382e] font-bold px-3 py-1.5 rounded-lg text-xs hover:bg-[#00F5B5] disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 bg-[#7cb342] text-[#22392a] font-bold px-3 py-1.5 rounded-lg text-xs hover:bg-[#8bc34a] disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
             {saving ? "Saving..." : live ? `Snapshot AI · ${countdown}s` : "Snapshot AI"}

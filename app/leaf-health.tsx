@@ -11,11 +11,11 @@ import {
 } from "./lib/leaf-analysis";
 
 const LEVEL_STYLE: Record<LeafLevel, { text: string; bar: string; ring: string }> = {
-  healthy: { text: "text-[#10DDA0]", bar: "bg-[#10DDA0]", ring: "border-[#10DDA0]/60" },
+  healthy: { text: "text-[#7cb342]", bar: "bg-[#7cb342]", ring: "border-[#7cb342]/60" },
   mild: { text: "text-yellow-300", bar: "bg-yellow-300", ring: "border-yellow-300/60" },
   moderate: { text: "text-orange-400", bar: "bg-orange-400", ring: "border-orange-400/60" },
   severe: { text: "text-red-400", bar: "bg-red-400", ring: "border-red-400/60" },
-  none: { text: "text-teal-200/70", bar: "bg-teal-200/40", ring: "border-white/15" },
+  none: { text: "text-stone-200/70", bar: "bg-stone-200/40", ring: "border-white/15" },
 };
 
 const AUTO_SECONDS = 60;
@@ -193,10 +193,10 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
   const healthy = level === "healthy";
 
   return (
-    <div className="p-4 rounded-2xl bg-[#002a36]/80 border border-[#00e5f0]/25 backdrop-blur-md shadow-lg">
+    <div className="p-4 rounded-2xl bg-[#1c2e22]/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-[#10DDA0]" />
+          <Sparkles className="w-4 h-4 text-[#7cb342]" />
           <h3 className="text-xs font-bold text-white tracking-wide">AI Leaf Dryness Analysis</h3>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -204,7 +204,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
           <button
             onClick={() => fileRef.current?.click()}
             disabled={busy}
-            className="h-8 px-3 rounded-lg border border-white/10 text-teal-100 text-[11px] font-semibold flex items-center gap-1.5 hover:bg-white/5 disabled:opacity-50"
+            className="h-8 px-3 rounded-lg border border-white/10 text-stone-100 text-[11px] font-semibold flex items-center gap-1.5 hover:bg-white/5 disabled:opacity-50"
           >
             <Upload className="w-3.5 h-3.5" /> Upload photo
           </button>
@@ -212,7 +212,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
             <button
               onClick={() => sendReport(result, "manual")}
               disabled={busy || mail?.kind === "sending"}
-              className="h-8 px-3 rounded-lg border border-white/10 text-teal-100 text-[11px] font-semibold flex items-center gap-1.5 hover:bg-white/5 disabled:opacity-50"
+              className="h-8 px-3 rounded-lg border border-white/10 text-stone-100 text-[11px] font-semibold flex items-center gap-1.5 hover:bg-white/5 disabled:opacity-50"
             >
               {mail?.kind === "sending" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
               Email report
@@ -225,7 +225,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
         <div
           className={`mb-3 p-2.5 rounded-xl text-xs ${
             mail.kind === "ok"
-              ? "bg-[#10DDA0]/10 border border-[#10DDA0]/30 text-[#10DDA0]"
+              ? "bg-[#7cb342]/10 border border-[#7cb342]/30 text-[#7cb342]"
               : "bg-red-500/10 border border-red-400/30 text-red-200"
           }`}
         >
@@ -237,11 +237,11 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
       )}
 
       {!result ? (
-        <div className="py-10 flex flex-col items-center gap-3 text-center text-teal-100/70">
+        <div className="py-10 flex flex-col items-center gap-3 text-center text-stone-100/70">
           {busy ? (
-            <Loader2 className="w-7 h-7 animate-spin text-[#10DDA0]" />
+            <Loader2 className="w-7 h-7 animate-spin text-[#7cb342]" />
           ) : (
-            <Leaf className="w-7 h-7 text-[#10DDA0]" />
+            <Leaf className="w-7 h-7 text-[#7cb342]" />
           )}
           <p className="text-xs max-w-xs">
             {busy
@@ -257,7 +257,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
             <img src={result.overlay} alt="Leaf analysis" className="w-full aspect-video object-cover" />
             {busy && (
               <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
-                <Loader2 className="w-6 h-6 animate-spin text-[#10DDA0]" />
+                <Loader2 className="w-6 h-6 animate-spin text-[#7cb342]" />
               </div>
             )}
           </div>
@@ -265,7 +265,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
           <div className="flex flex-col gap-3">
             <div className="flex items-end justify-between gap-3">
               <div>
-                <div className="text-[11px] text-teal-200/70 font-medium">Dried leaf level</div>
+                <div className="text-[11px] text-stone-200/70 font-medium">Dried leaf level</div>
                 <div className={`text-4xl font-extrabold font-mono tracking-tight ${style.text}`}>
                   {level === "none" ? "—" : `${result.dryness}%`}
                 </div>
@@ -274,7 +274,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
                   {info.label}
                 </div>
               </div>
-              <div className="text-right text-[10px] text-teal-200/50 leading-relaxed">
+              <div className="text-right text-[10px] text-stone-200/50 leading-relaxed">
                 <div>Exact: {result.exactDryness}%</div>
                 <div>Plant in view: {result.coverage}%</div>
                 <div>
@@ -287,7 +287,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
             {/* Level scale */}
             <div>
               <div className="relative h-2.5 rounded-full overflow-hidden flex">
-                <div className="h-full bg-[#10DDA0]" style={{ width: "10%" }} />
+                <div className="h-full bg-[#7cb342]" style={{ width: "10%" }} />
                 <div className="h-full bg-yellow-300" style={{ width: "15%" }} />
                 <div className="h-full bg-orange-400" style={{ width: "25%" }} />
                 <div className="h-full bg-red-400" style={{ width: "50%" }} />
@@ -300,7 +300,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
                   />
                 </div>
               )}
-              <div className="flex justify-between text-[9px] text-teal-200/50 font-mono">
+              <div className="flex justify-between text-[9px] text-stone-200/50 font-mono">
                 <span>0%</span>
                 <span>10%</span>
                 <span>25%</span>
@@ -313,12 +313,12 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
             {level !== "none" && (
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { label: "Healthy green", value: result.greenPct, dot: "bg-[#10DDA0]" },
+                  { label: "Healthy green", value: result.greenPct, dot: "bg-[#7cb342]" },
                   { label: "Drying (yellow)", value: result.yellowPct, dot: "bg-yellow-300" },
                   { label: "Dried (brown)", value: result.brownPct, dot: "bg-red-400" },
                 ].map((b) => (
                   <div key={b.label} className="p-2 rounded-lg bg-black/20 border border-white/5">
-                    <div className="flex items-center gap-1.5 text-[10px] text-teal-200/70">
+                    <div className="flex items-center gap-1.5 text-[10px] text-stone-200/70">
                       <span className={`w-2 h-2 rounded-full ${b.dot}`} />
                       {b.label}
                     </div>
@@ -328,7 +328,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
               </div>
             )}
 
-            <p className="text-xs text-teal-100/80 leading-relaxed">{info.advice}</p>
+            <p className="text-xs text-stone-100/80 leading-relaxed">{info.advice}</p>
             {history.length > 1 && (
               <div className="h-32 -ml-6">
                 <ResponsiveContainer width="100%" height="100%">
@@ -340,18 +340,18 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
                     }))}
                   >
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                    <XAxis dataKey="time" tick={{ fill: "#82b8c2", fontSize: 10 }} minTickGap={30} />
-                    <YAxis domain={[0, 100]} tick={{ fill: "#82b8c2", fontSize: 10 }} />
+                    <XAxis dataKey="time" tick={{ fill: "#a8b59a", fontSize: 10 }} minTickGap={30} />
+                    <YAxis domain={[0, 100]} tick={{ fill: "#a8b59a", fontSize: 10 }} />
                     <Tooltip
-                      contentStyle={{ background: "#00212b", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }}
+                      contentStyle={{ background: "#132118", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }}
                     />
-                    <Area type="monotone" dataKey="Health" stroke="#10DDA0" fill="#10DDA0" fillOpacity={0.15} strokeWidth={2} />
+                    <Area type="monotone" dataKey="Health" stroke="#7cb342" fill="#7cb342" fillOpacity={0.15} strokeWidth={2} />
                     <Area type="monotone" dataKey="Dryness" stroke="#fb923c" fill="#fb923c" fillOpacity={0.12} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
             )}
-            <p className="text-[10px] text-teal-200/40">
+            <p className="text-[10px] text-stone-200/40">
               Highlighted: amber = drying, red = dried. {hasData ? "Latest Snapshot AI from Plant Monitoring (every minute)." : ""} Email alerts go to{" "}
               {user.email} when drying is found.
             </p>

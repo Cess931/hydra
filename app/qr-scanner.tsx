@@ -181,14 +181,14 @@ export default function QrScanner({ onScan }: { onScan: (text: string) => void }
           setCameraOn(true);
           setAttempt((n) => n + 1);
         }}
-        className={`${btn} bg-[#10DDA0] text-[#00382e] hover:bg-[#00F5B5]`}
+        className={`${btn} bg-[#7cb342] text-[#22392a] hover:bg-[#8bc34a]`}
       >
         {cameraOn && !failed ? "Scanning..." : "Scan"}
       </button>
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
-        className={`${btn} bg-white text-[#00382e] border border-[#10DDA0] hover:bg-[#10DDA0]/10`}
+        className={`${btn} bg-white text-[#22392a] border border-[#7cb342] hover:bg-[#7cb342]/10`}
       >
         Upload
       </button>

@@ -109,7 +109,7 @@ export default function Home() {
           width: 170px;
           height: 170px;
           border-radius: 32px;
-          background: linear-gradient(145deg, #f0f9ff 0%, #e8f5e9 100%);
+          background: linear-gradient(145deg, #f4f6ee 0%, #e8f5e9 100%);
           box-shadow: 0 12px 32px rgb(24 119 242 / 10%);
           display: flex;
           flex-direction: column;
