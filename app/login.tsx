@@ -940,7 +940,12 @@ function HomeView({
         </div>
       </div>
 
-      {/* Sensor Grid (3 across) */}
+      {/* Water Quality: pH, Temperature, EC/TDS */}
+      <div className="p-4 rounded-2xl bg-[#002a36]/40 border border-[#00e5f0]/20 backdrop-blur-md">
+      <div className="flex items-center gap-2 mb-3">
+        <Droplets className="w-4 h-4 text-[#00E5F0]" />
+        <h3 className="text-xs font-semibold text-teal-100 tracking-wider uppercase">Water Quality</h3>
+      </div>
       <div className="grid grid-cols-3 gap-3 lg:gap-4">
         {/* pH Card */}
         <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
@@ -983,17 +988,17 @@ function HomeView({
             Normal
           </span>
         </div>
-
+      </div>
       </div>
 
-      {/* Plant Health (AI Analysis) Card */}
+      {/* Leaf Status (AI Analysis) Card */}
       <div
         onClick={onNavigateAnalytics}
         className="cursor-pointer p-4 rounded-2xl bg-linear-to-r from-[#003340]/90 to-[#00222b]/90 border border-[#00e5f0]/30 backdrop-blur-md shadow-lg hover:border-[#10DDA0]/60 transition group"
       >
         <div className="flex justify-between items-center mb-2">
           <h3 className="text-xs font-semibold text-teal-100 tracking-wider uppercase">
-            Plant Health (AI Analysis)
+            Leaf Status (AI Analysis)
           </h3>
           <ChevronRight className="w-4 h-4 text-teal-300 group-hover:translate-x-1 transition" />
         </div>
