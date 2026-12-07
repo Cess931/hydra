@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "../../../../lib/admin-auth";
 import { setCamera, toAdminView } from "../../../../lib/farmers";
+import { isCameraUrl } from "../../../../lib/camera-url";
 
 const PRIVATE_IP =
   /^(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/;
@@ -15,9 +16,9 @@ export async function POST(request: Request) {
   const host = String(body.host ?? "").trim();
   const port = Number(body.port ?? 4747);
 
-  if (host && !PRIVATE_IP.test(host)) {
+  if (host && !PRIVATE_IP.test(host) && !isCameraUrl(host)) {
     return NextResponse.json(
-      { error: "Use the phone's local Wi-Fi IP shown in DroidCam (e.g. 192.168.1.5)." },
+      { error: "Enter a phone IP (e.g. 192.168.1.5) or an https camera link." },
       { status: 400 },
     );
   }
