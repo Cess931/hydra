@@ -34,7 +34,6 @@ import {
   RefreshCw,
   Sliders,
   Power,
-  Activity,
   ShieldCheck,
   Eye,
   EyeOff,
@@ -378,7 +377,7 @@ export default function App({
           </div>
           <NavItem
             icon={<Home className="w-5 h-5" />}
-            label="Home"
+            label="Dashboard"
             active={activeTab === "home"}
             onClick={() => setActiveTab("home")}
           />
@@ -941,8 +940,8 @@ function HomeView({
         </div>
       </div>
 
-      {/* Sensor Grid (2x2, 4 across on desktop) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
+      {/* Sensor Grid (3 across) */}
+      <div className="grid grid-cols-3 gap-3 lg:gap-4">
         {/* pH Card */}
         <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
           <div className="flex items-center gap-2 mb-1">
@@ -985,19 +984,6 @@ function HomeView({
           </span>
         </div>
 
-        {/* Water Level Card */}
-        <div className="p-3.5 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/25 backdrop-blur-md shadow-md hover:border-[#20e5dc]/50 transition">
-          <div className="flex items-center gap-2 mb-1">
-            <Activity className="w-5 h-5 text-[#00E5F0]" />
-            <span className="text-xs text-teal-100/80 font-medium">Water Level</span>
-          </div>
-          <div className="text-2xl font-extrabold text-white my-1 font-mono tracking-tight">
-            {telemetry.waterLevel} <span className="text-base font-sans font-normal text-teal-200">%</span>
-          </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#10DDA0]/20 text-[#10DDA0] text-[10px] font-semibold border border-[#10DDA0]/30">
-            Normal
-          </span>
-        </div>
       </div>
 
       {/* Plant Health (AI Analysis) Card */}
