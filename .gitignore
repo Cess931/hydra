@@ -44,3 +44,4 @@ next-env.d.ts
 # farmer accounts (local data)
 /data
 .tools/
+esp32/.camera-ip
