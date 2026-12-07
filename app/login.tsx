@@ -1571,7 +1571,7 @@ function ProfileModal({
       aria-label="Settings"
     >
       <div
-        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#f6f4ec] border border-[#2c4a33] shadow-2xl"
+        className="w-full sm:max-w-2xl max-h-[90vh] overflow-y-auto rounded-none bg-[#f6f4ec] border border-[#2c4a33] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Banner */}
