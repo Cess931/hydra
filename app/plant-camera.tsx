@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Loader2, Smartphone, Video } from "lucide-react";
-import { cameraStreamUrl, isCameraUrl } from "./lib/camera-url";
+import { Camera, Loader2, Video } from "lucide-react";
+import { cameraStreamUrl } from "./lib/camera-url";
 import PlantInsights from "./plant-insights";
 import { analyzeLeaves, healthScore } from "./lib/leaf-analysis";
 
 type Status = "loading" | "unassigned" | "idle" | "connecting" | "live" | "error";
-type Assigned = { host: string; port: number };
+type Assigned = { host: string };
 export type SavedSnapshot = {
   id: string;
   t: number;
@@ -38,7 +38,7 @@ function toJpeg(img: HTMLImageElement, maxSide: number) {
   return c.toDataURL("image/jpeg", 0.8);
 }
 
-// Farmer view: uses only the DroidCam phone the admin assigned to this system
+// Farmer view: uses only the ESP32-CAM the admin assigned to this system
 export default function PlantCamera({ systemId }: { systemId?: string }) {
   const [assigned, setAssigned] = useState<Assigned | null>(null);
   const [status, setStatus] = useState<Status>("loading");
@@ -56,7 +56,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
   const connect = useCallback((cam: Assigned) => {
     setStatus("connecting");
-    setStreamUrl(cameraStreamUrl(cam.host, cam.port));
+    setStreamUrl(cameraStreamUrl(cam.host));
   }, []);
 
   // This account's saved snapshots + history
@@ -102,7 +102,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           setStatus("unassigned");
           return;
         }
-        const cam = { host: String(d.camera.host), port: Number(d.camera.port) || 4747 };
+        const cam = { host: String(d.camera.url) };
         setAssigned(cam);
         connect(cam);
       })
@@ -187,11 +187,11 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
   const message: Record<Status, string> = {
     loading: "Loading your camera...",
-    unassigned: "No camera is connected to your system yet. Ask your admin to connect your ESP32-CAM or DroidCam phone.",
+    unassigned: "No camera is connected to your system yet. Ask your admin to connect your ESP32-CAM.",
     idle: "Starting camera...",
     connecting: "Connecting to your camera...",
     live: "",
-    error: "Waiting for your phone... Open DroidCam on the phone and it will connect automatically.",
+    error: "Waiting for your ESP32-CAM... Make sure it is powered on and its link is running. It will connect automatically.",
   };
 
   return (
@@ -206,7 +206,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           <img
             ref={imgRef}
             src={streamUrl}
-            crossOrigin={isCameraUrl(streamUrl) ? "anonymous" : undefined}
+            crossOrigin="anonymous"
             alt="Live plant camera"
             className={`absolute inset-0 w-full h-full object-contain ${live ? "" : "opacity-0"}`}
             onLoad={(e) => {
@@ -226,7 +226,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
               {status === "loading" || status === "connecting" || status === "error" ? (
                 <span className="w-6 h-6 rounded-full border-2 border-[#7cb342] border-t-transparent animate-spin" />
               ) : status === "unassigned" ? (
-                <Smartphone className="w-7 h-7" />
+                <Video className="w-7 h-7" />
               ) : (
                 <Video className="w-7 h-7" />
               )}
@@ -238,7 +238,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         {flash && <div className="absolute inset-0 bg-white pointer-events-none" />}
 
         <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-stone-200 text-[10px] font-mono text-stone-600">
-          CAM 01{assigned ? (isCameraUrl(assigned.host) ? " · ESP32-CAM" : ` · ${assigned.host}`) : ""}
+          CAM 01{assigned ? " · ESP32-CAM" : ""}
         </div>
         {live && (
           <div className="absolute top-3 right-3 bg-red-600/80 text-[#1f3324] text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">

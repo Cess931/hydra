@@ -1,5 +1,5 @@
-// A farmer camera is either a DroidCam phone on the local Wi-Fi (IP + port)
-// or an internet camera link, e.g. an ESP32-CAM exposed through a Cloudflare Tunnel.
+// Each farmer's camera is an ESP32-CAM reached through an https link
+// (for example a Cloudflare Tunnel to the ESP32's CameraWebServer on port 81).
 
 export function isCameraUrl(host: string) {
   try {
@@ -9,12 +9,9 @@ export function isCameraUrl(host: string) {
   }
 }
 
-/** Browser URL for the live stream. ESP32 CameraWebServer streams at /stream. */
-export function cameraStreamUrl(host: string, port: number) {
-  if (isCameraUrl(host)) {
-    const u = new URL(host);
-    if (u.pathname === "/" || u.pathname === "") u.pathname = "/stream";
-    return u.toString();
-  }
-  return `/api/droidcam?host=${encodeURIComponent(host)}&port=${port}&t=${Date.now()}`;
+/** Live stream URL. ESP32 CameraWebServer streams at /stream. */
+export function cameraStreamUrl(link: string) {
+  const u = new URL(link);
+  if (u.pathname === "/" || u.pathname === "") u.pathname = "/stream";
+  return u.toString();
 }

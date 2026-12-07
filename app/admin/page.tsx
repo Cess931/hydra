@@ -255,7 +255,7 @@ const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
 const TITLES: Record<Section, { title: string; subtitle: string }> = {
   overview: { title: "Overview", subtitle: "A quick look at your HydroSense farmers and alerts." },
   badges: { title: "Farmer Accounts", subtitle: "Create farmer accounts and their QR sign-in badges." },
-  cameras: { title: "Cameras", subtitle: "Connect each farmer's camera: a DroidCam phone IP, or an ESP32-CAM https link." },
+  cameras: { title: "Cameras", subtitle: "Connect each farmer's ESP32-CAM by its https link." },
   alerts: { title: "Email Log", subtitle: "Every email HydroSense has sent to your farmers." },
 };
 
@@ -423,7 +423,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
             />
           )}
           {section === "cameras" && (
-            <DroidCamSetup
+            <CameraSetup
               clients={clients}
               loading={loadingFarmers}
               onSaved={(f) => setClients((prev) => prev.map((c) => (c.id === f.id ? f : c)))}
@@ -815,9 +815,9 @@ function QrModal({
 }
 
 // =====================================================================
-// DROIDCAM SETUP
+// ESP32-CAM SETUP
 // =====================================================================
-function DroidCamSetup({
+function CameraSetup({
   clients,
   loading,
   onSaved,
@@ -828,7 +828,7 @@ function DroidCamSetup({
   onSaved: (farmer: Client) => void;
   goCreate: () => void;
 }) {
-  const [preview, setPreview] = useState<{ name: string; host: string; port: number } | null>(null);
+  const [preview, setPreview] = useState<{ name: string; host: string } | null>(null);
   const connected = clients.filter((c) => c.cameraHost).length;
 
   return (
@@ -836,9 +836,9 @@ function DroidCamSetup({
       {/* How to */}
       <div className={card + " p-5 grid gap-4 md:grid-cols-3"}>
         {[
-          { n: 1, t: "Open DroidCam on the phone", d: "Install DroidCam on the farmer's phone and open it." },
-          { n: 2, t: "Same Wi-Fi", d: "The phone and this computer must be on the same Wi-Fi network." },
-          { n: 3, t: "Enter the IP below", d: "Type the Wi-Fi IP and port (usually 4747) shown in the app, then Test and Save." },
+          { n: 1, t: "Power on the ESP32-CAM", d: "Flash CameraWebServer, connect it to the farm Wi-Fi and note its IP from the Serial Monitor." },
+          { n: 2, t: "Start the tunnel", d: "On a computer on the same Wi-Fi run: cloudflared tunnel --url http://ESP32-IP:81" },
+          { n: 3, t: "Paste the link below", d: "Copy the https://…trycloudflare.com link it prints, then Test and Save." },
         ].map((step) => (
           <div key={step.n} className="flex gap-3">
             <div className="w-8 h-8 rounded-full bg-[#7cb342]/15 text-[#0a9f78] text-sm font-bold flex items-center justify-center shrink-0">
@@ -875,7 +875,7 @@ function DroidCamSetup({
         ) : (
           <ul className="divide-y divide-slate-100">
             {clients.map((c) => (
-              <CameraRow key={c.id} client={c} onSaved={onSaved} onTest={(host, port) => setPreview({ name: c.name, host, port })} />
+              <CameraRow key={c.id} client={c} onSaved={onSaved} onTest={(host) => setPreview({ name: c.name, host })} />
             ))}
           </ul>
         )}
@@ -884,18 +884,17 @@ function DroidCamSetup({
       {preview && (
         <Modal
           title={`Camera test: ${preview.name}`}
-          subtitle={isCameraUrl(preview.host) ? `ESP32-CAM at ${preview.host}` : `DroidCam at ${preview.host}:${preview.port}`}
+          subtitle={`ESP32-CAM at ${preview.host}`}
           onClose={() => setPreview(null)}
         >
-          <CameraPreview host={preview.host} port={preview.port} />
+          <CameraPreview host={preview.host} />
         </Modal>
       )}
     </div>
   );
 }
 
-const IP_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
-const validCamera = (h: string) => IP_RE.test(h) || isCameraUrl(h);
+const LINK_ERROR = "Enter the ESP32-CAM https link, e.g. https://name.trycloudflare.com";
 
 function CameraRow({
   client,
@@ -904,24 +903,23 @@ function CameraRow({
 }: {
   client: Client;
   onSaved: (farmer: Client) => void;
-  onTest: (host: string, port: number) => void;
+  onTest: (host: string) => void;
 }) {
   const [host, setHost] = useState(client.cameraHost ?? "");
-  const [port, setPort] = useState(String(client.cameraPort ?? 4747));
   const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const dirty = host.trim() !== (client.cameraHost ?? "") || Number(port) !== (client.cameraPort ?? 4747);
+  const dirty = host.trim() !== (client.cameraHost ?? "");
 
   async function save(nextHost = host.trim()) {
-    if (nextHost && !validCamera(nextHost)) return setMsg({ kind: "error", text: "Enter an IP like 192.168.1.5 or an https:// camera link" });
+    if (nextHost && !isCameraUrl(nextHost)) return setMsg({ kind: "error", text: LINK_ERROR });
     setBusy(true);
     setMsg(null);
     try {
       const res = await fetch("/api/admin/farmers/camera", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: client.id, host: nextHost, port: Number(port) || 4747 }),
+        body: JSON.stringify({ id: client.id, host: nextHost }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "Could not save.");
@@ -951,7 +949,7 @@ function CameraRow({
       <div className="flex items-end gap-2 lg:flex-1">
         <label className="flex-1 min-w-0">
           <span className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold text-slate-500">Phone IP or ESP32-CAM link</span>
+            <span className="text-[11px] font-semibold text-slate-500">ESP32-CAM link</span>
             <span
               className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
                 client.cameraHost ? "text-emerald-600" : "text-slate-400"
@@ -963,19 +961,10 @@ function CameraRow({
           </span>
           <input
             className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#7cb342] focus:ring-4 focus:ring-[#7cb342]/15"
-            placeholder="192.168.1.5 or https://….trycloudflare.com"
+            placeholder="https://name.trycloudflare.com"
+            inputMode="url"
             value={host}
             onChange={(e) => setHost(e.target.value)}
-          />
-        </label>
-        <label className="w-24 shrink-0">
-          <span className="block mb-1 text-[11px] font-semibold text-slate-500">Port</span>
-          <input
-            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#7cb342] focus:ring-4 focus:ring-[#7cb342]/15"
-            placeholder="4747"
-            inputMode="numeric"
-            value={port}
-            onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))}
           />
         </label>
       </div>
@@ -985,7 +974,7 @@ function CameraRow({
           <span className={`text-xs mr-1 ${msg.kind === "ok" ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</span>
         )}
         <button
-          onClick={() => (validCamera(host.trim()) ? onTest(host.trim(), Number(port) || 4747) : setMsg({ kind: "error", text: "Enter an IP like 192.168.1.5 or an https:// camera link" }))}
+          onClick={() => (isCameraUrl(host.trim()) ? onTest(host.trim()) : setMsg({ kind: "error", text: LINK_ERROR }))}
           className={ghostBtn + " h-10"}
         >
           <Video className="w-3.5 h-3.5" /> Test
@@ -1009,10 +998,10 @@ function CameraRow({
   );
 }
 
-function CameraPreview({ host, port }: { host: string; port: number }) {
+function CameraPreview({ host }: { host: string }) {
   const [state, setState] = useState<"loading" | "live" | "error">("loading");
   const [src] = useState(
-    () => cameraStreamUrl(host, port),
+    () => cameraStreamUrl(host),
   );
 
   return (
@@ -1021,7 +1010,8 @@ function CameraPreview({ host, port }: { host: string; port: number }) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
-          alt="DroidCam preview"
+          alt="ESP32-CAM preview"
+          crossOrigin="anonymous"
           className={`absolute inset-0 w-full h-full object-contain ${state === "live" ? "" : "opacity-0"}`}
           onLoad={() => setState("live")}
           onError={() => setState("error")}
@@ -1031,11 +1021,11 @@ function CameraPreview({ host, port }: { host: string; port: number }) {
             {state === "loading" ? (
               <>
                 <span className="w-7 h-7 rounded-full border-2 border-[#7cb342] border-t-transparent animate-spin" />
-                <span className="text-sm">Connecting to DroidCam...</span>
+                <span className="text-sm">Connecting to ESP32-CAM...</span>
               </>
             ) : (
               <span className="text-sm">
-                Could not connect. Check the IP and port, keep DroidCam open on the phone, and make sure both devices are on the same Wi-Fi.
+                Could not connect. Check the link, that the ESP32-CAM is powered on, and that the tunnel is still running.
               </span>
             )}
           </div>
@@ -1050,7 +1040,7 @@ function CameraPreview({ host, port }: { host: string; port: number }) {
             <CheckCircle2 className="w-4 h-4" /> Connected. Close this and press Save to assign it.
           </span>
         ) : (
-          "DroidCam usually allows one viewer at a time. Close other apps or tabs using it."
+          "The ESP32-CAM allows one viewer at a time. Close its own web page and other tabs using it."
         )}
       </p>
     </div>

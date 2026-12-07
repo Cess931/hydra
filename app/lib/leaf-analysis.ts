@@ -123,35 +123,6 @@ export function analyzeLeaves(source: CanvasImageSource, width: number, height: 
   };
 }
 
-/** Grab one frame from the farmer's DroidCam through the local proxy. */
-export function grabDroidCamFrame(host: string, port: number): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const timer = setTimeout(() => {
-      img.src = "";
-      reject(new Error("timeout"));
-    }, 10000);
-    img.onload = () => {
-      clearTimeout(timer);
-      // copy the first frame, then close the stream
-      const c = document.createElement("canvas");
-      c.width = img.naturalWidth;
-      c.height = img.naturalHeight;
-      c.getContext("2d")?.drawImage(img, 0, 0);
-      img.src = "";
-      const still = new Image();
-      still.onload = () => resolve(still);
-      still.onerror = () => reject(new Error("frame"));
-      still.src = c.toDataURL("image/jpeg", 0.92);
-    };
-    img.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error("unreachable"));
-    };
-    img.src = `/api/droidcam?host=${encodeURIComponent(host)}&port=${port}&t=${Date.now()}`;
-  });
-}
-
 export const LEAF_RESULT_KEY = "hydra-leaf-result";
 
 // ---------------------------------------------------------------------------

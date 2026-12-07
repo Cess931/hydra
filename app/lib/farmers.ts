@@ -14,7 +14,7 @@ export type Farmer = {
   systemId: string;
   createdAt: number;
   token: string; // secret inside the QR code
-  cameraHost?: string; // DroidCam phone IP on the local network
+  cameraHost?: string; // ESP32-CAM https link
   cameraPort?: number;
 };
 
@@ -176,14 +176,14 @@ export async function regenerateQr(id: string) {
   return farmer;
 }
 
-/** Assign (or clear) the farmer's DroidCam phone */
+/** Assign (or clear) the farmer's ESP32-CAM link */
 export async function setCamera(id: string, host: string, port: number) {
-  if (db()) return updateFarmer(id, { camera_host: host || null, camera_port: host ? port : null });
+  if (db()) return updateFarmer(id, { camera_host: host || null, camera_port: host && port ? port : null });
   const farmers = await readAll();
   const farmer = farmers.find((f) => f.id === id);
   if (!farmer) return null;
   farmer.cameraHost = host || undefined;
-  farmer.cameraPort = host ? port : undefined;
+  farmer.cameraPort = host && port ? port : undefined;
   await writeAll(farmers);
   return farmer;
 }
