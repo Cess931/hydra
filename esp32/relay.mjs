@@ -45,11 +45,35 @@ await new Promise((resolve) =>
 );
 console.log(`Live: ${CAM} -> Supabase Realtime channel camera-${SYSTEM_ID}`);
 
+// Sharpest settings found for this ESP32-CAM; it forgets them after a power cut,
+// so check every 30 s and put them back when it has reset.
+const BEST = { framesize: 12, quality: 10, awb: 1, awb_gain: 1, aec: 1, aec2: 1, agc: 1, gainceiling: 2,
+  bpc: 1, wpc: 1, raw_gma: 1, lenc: 1, dcw: 1, contrast: 1, saturation: 1 };
+async function ensureSettings() {
+  try {
+    const st = await (await fetch(`http://${CAM}/status`, { signal: AbortSignal.timeout(4000) })).json();
+    const wrong = Object.entries(BEST).filter(([k, v]) => st[k] !== v);
+    if (st.xclk === 5 && !wrong.length) return;
+    console.log(`${now()} camera settings reset - applying sharp settings`);
+    if (st.xclk !== 5) await fetch(`http://${CAM}/xclk?xclk=5`, { signal: AbortSignal.timeout(4000) });
+    for (const [k, v] of Object.entries(BEST))
+      await fetch(`http://${CAM}/control?var=${k}&val=${v}`, { signal: AbortSignal.timeout(4000) }).catch(() => {});
+  } catch {
+    // camera offline; the capture loop reports it
+  }
+}
+await ensureSettings();
+let lastSettingsCheck = Date.now();
+
 let lastFallback = 0;
 let sent = 0;
 let windowStart = Date.now();
 
 for (;;) {
+  if (Date.now() - lastSettingsCheck > 30000) {
+    lastSettingsCheck = Date.now();
+    await ensureSettings();
+  }
   try {
     const shot = await fetch(`http://${CAM}/capture?t=${Date.now()}`, { signal: AbortSignal.timeout(5000) });
     if (!shot.ok) throw new Error(`camera answered ${shot.status}`);
