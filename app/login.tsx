@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import hydraLogo from "../hydralogo.png";
@@ -233,6 +233,7 @@ export default function App({
   const [chartData, setChartData] = useState(INITIAL_HISTORICAL);
   const [lastUpdated, setLastUpdated] = useState(new Date().toLocaleTimeString());
 
+  const liveRef = useRef(false);
   // Simulation loop for live sensor updates
   useEffect(() => {
     if (!currentUser) return;
@@ -251,8 +252,8 @@ export default function App({
         const newWater = Math.max(50, Math.min(100, Math.round(prev.waterLevel + deltaWater)));
 
         return {
-          pH: newPH,
-          temp: newTemp,
+          pH: liveRef.current ? prev.pH : newPH,
+          temp: liveRef.current ? prev.temp : newTemp,
           ec: newEC,
           waterLevel: newWater,
         };
@@ -262,6 +263,39 @@ export default function App({
     }, 2500);
 
     return () => clearInterval(interval);
+  }, [currentUser]);
+
+  // Real sensors (ESP32 dev kit): pH + water temperature override the simulation when fresh
+  const [liveSensors, setLiveSensors] = useState(false);
+  useEffect(() => {
+    if (!currentUser) return;
+    let stop = false;
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&limit=1`, { cache: "no-store" });
+        const { latest } = await res.json();
+        const fresh = latest && Date.now() - new Date(latest.created_at).getTime() < 60_000;
+        if (stop) return;
+        setLiveSensors(!!fresh);
+        liveRef.current = !!fresh;
+        if (fresh) {
+          setTelemetry((prev) => ({
+            ...prev,
+            pH: latest.ph ?? prev.pH,
+            temp: latest.temp ?? prev.temp,
+          }));
+          setLastUpdated(new Date(latest.created_at).toLocaleTimeString());
+        }
+      } catch {
+        // offline: keep last values
+      }
+    };
+    pull();
+    const timer = setInterval(pull, 3000);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
   }, [currentUser]);
 
   // Auth Submit Handlers
@@ -306,7 +340,14 @@ export default function App({
               <div className="hidden sm:block text-[10px] font-normal uppercase tracking-[0.18em] text-[#c9d6b5]/70">Smart Hydroponics</div>
             </div>
           </div>
-          <span className="justify-self-end">
+          <span className="justify-self-end flex items-center gap-2">
+            <span
+              title={liveSensors ? "pH and temperature from your ESP32 sensors" : "Sensors offline - showing sample values"}
+              className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f]" : "bg-white/10 text-white/60"}`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#a8d46f] animate-pulse" : "bg-white/40"}`} />
+              {liveSensors ? "Sensors live" : "Sensors offline"}
+            </span>
             {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
           </span>
         </div>
