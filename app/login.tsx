@@ -291,7 +291,7 @@ export default function App({
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
-        <div className="px-6 py-2.5 flex justify-center items-center text-sm font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-[#2c4a33]">
+        <div className="px-6 py-2.5 lg:py-0 lg:h-[89px] flex justify-center items-center text-sm lg:text-base font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-white/10">
           <span className="flex items-center gap-2.5">
             <span>{new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
             <span className="text-[#a8d46f]">•</span>
