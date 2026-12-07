@@ -101,36 +101,14 @@ type HistoricalDataPoint = {
 // --- LOGO & SVG ICONS FROM AUTH SCREEN ---
 function HydroLogo({ size = 90 }) {
   return (
-    <svg
-      viewBox="0 0 100 100"
+    <Image
+      src={hydraLogo}
+      alt="HydroSense"
       width={size}
       height={size}
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        d="M50 5C50 5 23 39 23 55"
-        stroke="#a3c585"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <path
-        d="M50 5C50 5 77 39 77 55"
-        stroke="#a3c585"
-        strokeWidth="4"
-        strokeLinecap="round"
-      />
-      <path
-        d="M50 40C36 28 17 38 12 53C28 55 40 64 50 77C60 64 72 55 88 53C83 38 64 28 50 40Z"
-        fill="#7cb342"
-      />
-      <path
-        d="M50 40V77M50 77C40 60 28 53 12 53M50 77C60 60 72 53 88 53"
-        stroke="#8bc34a"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-    </svg>
+      className="object-contain"
+      style={{ width: size, height: size }}
+    />
   );
 }
 
