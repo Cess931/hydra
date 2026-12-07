@@ -5,10 +5,18 @@
 // 2) Sends a photo to the HydroSense website about once a second, so Bill's
 //    Plant Monitoring shows it from anywhere. No tunnel needed.
 //
-// Arduino IDE: Board "AI Thinker ESP32-CAM". Fill in the 3 settings below.
-// The camera key is in HydroSense Admin -> Cameras.
+// 3) Works on any Wi-Fi: it remembers networks. If none is in range it opens
+//    its own Wi-Fi "HydroSense-Cam" (password hydrosense). Join it with a phone,
+//    a setup page opens: pick the Wi-Fi, type the password, done.
+//    Also reachable as http://hydrasense-cam.local/ on the same network.
+//    http://<camera-ip>/forget-wifi clears saved Wi-Fi and reopens setup.
+//
+// Arduino IDE: Board "AI Thinker ESP32-CAM". Library: "WiFiManager" (tzapu).
+// WIFI_SSID / WIFI_PASSWORD are tried first; the camera key is in HydroSense Admin -> Cameras.
 
 #include <WiFi.h>
+#include <WiFiManager.h>
+#include <ESPmDNS.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include "esp_camera.h"
@@ -70,7 +78,15 @@ bool startCamera() {
     c.fb_count = 1;
     c.fb_location = CAMERA_FB_IN_DRAM;
   }
-  return esp_camera_init(&c) == ESP_OK;
+  if (esp_camera_init(&c) != ESP_OK) return false;
+  // Sharpest picture tuning found for this camera
+  sensor_t* s = esp_camera_sensor_get();
+  s->set_whitebal(s, 1); s->set_awb_gain(s, 1);
+  s->set_exposure_ctrl(s, 1); s->set_aec2(s, 1);
+  s->set_gain_ctrl(s, 1); s->set_gainceiling(s, (gainceiling_t)2);
+  s->set_bpc(s, 1); s->set_wpc(s, 1); s->set_raw_gma(s, 1); s->set_lenc(s, 1); s->set_dcw(s, 1);
+  s->set_contrast(s, 1); s->set_saturation(s, 1);
+  return true;
 }
 
 void setFlash(int level) {
@@ -97,9 +113,9 @@ esp_err_t captureHandler(httpd_req_t* req) {
 
 esp_err_t statusHandler(httpd_req_t* req) {
   sensor_t* s = esp_camera_sensor_get();
-  char json[400];
+  char json[460];
   snprintf(json, sizeof(json),
-           "{\"framesize\":%d,\"quality\":%d,\"brightness\":%d,\"contrast\":%d,\"saturation\":%d,"
+           "{\"xclk\":5,\"hydra\":1,\"framesize\":%d,\"quality\":%d,\"brightness\":%d,\"contrast\":%d,\"saturation\":%d,"
            "\"hmirror\":%d,\"vflip\":%d,\"flash\":%d,\"rssi\":%d,\"ip\":\"%s\",\"system\":\"%s\","
            "\"uploading\":%s,\"lastUpload\":%lu,\"uploadCode\":%d,\"uptime\":%lu}",
            s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
@@ -153,6 +169,15 @@ esp_err_t streamHandler(httpd_req_t* req) {
   }
 }
 
+esp_err_t forgetWifiHandler(httpd_req_t* req) {
+  httpd_resp_sendstr(req, "Saved Wi-Fi cleared. The camera restarts and opens the HydroSense-Cam setup Wi-Fi.");
+  delay(500);
+  WiFiManager wm;
+  wm.resetSettings();
+  ESP.restart();
+  return ESP_OK;
+}
+
 void startServers() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.max_uri_handlers = 8;
@@ -161,6 +186,7 @@ void startServers() {
     {"/capture", HTTP_GET, captureHandler, NULL},
     {"/status", HTTP_GET, statusHandler, NULL},
     {"/control", HTTP_GET, controlHandler, NULL},
+    {"/forget-wifi", HTTP_GET, forgetWifiHandler, NULL},
   };
   if (httpd_start(&webServer, &config) == ESP_OK) {
     for (auto& p : pages) httpd_register_uri_handler(webServer, &p);
@@ -213,13 +239,31 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Connecting to Wi-Fi");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
+  WiFi.setHostname("hydrasense-cam");
+
+  // 1) default network, 2) networks saved by the setup page, 3) setup page
+  bool ok = false;
+  if (strcmp(WIFI_SSID, "YOUR_WIFI_NAME")) {
+    Serial.printf("Trying %s", WIFI_SSID);
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+    for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print("."); }
+    ok = WiFi.status() == WL_CONNECTED;
+    Serial.println(ok ? " ok" : " not in range");
   }
-  Serial.printf("\nReady! Open http://%s/\n", WiFi.localIP().toString().c_str());
+  if (!ok) {
+    WiFiManager wm;
+    wm.setConfigPortalTimeout(300);  // 5 min, then restart and try again
+    wm.setConnectTimeout(15);
+    wm.setTitle("HydroSense Camera Wi-Fi");
+    Serial.println("Opening setup Wi-Fi HydroSense-Cam (password hydrosense) if no saved network is found");
+    if (!wm.autoConnect("HydroSense-Cam", "hydrosense")) {
+      Serial.println("No Wi-Fi set up. Restarting...");
+      delay(1000);
+      ESP.restart();
+    }
+  }
+  if (MDNS.begin("hydrasense-cam")) MDNS.addService("http", "tcp", 80);
+  Serial.printf("\nReady! Open http://%s/ or http://hydrasense-cam.local/\n", WiFi.localIP().toString().c_str());
 
   startServers();
 
@@ -235,7 +279,11 @@ void loop() {
   static unsigned long lastCheck = 0;
   if (millis() - lastCheck > 10000) {
     lastCheck = millis();
-    if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
+    static int down = 0;
+    if (WiFi.status() != WL_CONNECTED) {
+      WiFi.reconnect();
+      if (++down >= 6) ESP.restart();  // 1 min offline: restart, which retries all networks / setup page
+    } else down = 0;
   }
   delay(100);
 }

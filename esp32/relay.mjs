@@ -66,7 +66,7 @@ async function findCamera() {
   try {
     candidates.push(readFileSync(CACHE, "utf8").trim());
   } catch {}
-  candidates.push("192.168.100.93");
+  candidates.push("hydrasense-cam.local", "192.168.100.93");
   for (const ip of [...new Set(candidates.filter(Boolean))]) if (await isCamera(ip)) return ip;
   return scanForCamera();
 }
@@ -116,6 +116,7 @@ const BEST = { framesize: 12, quality: 10, awb: 1, awb_gain: 1, aec: 1, aec2: 1,
 async function ensureSettings() {
   try {
     const st = await (await fetch(`http://${CAM}/status`, { signal: AbortSignal.timeout(4000) })).json();
+    if (st.hydra) return; // HydroSense firmware tunes itself at start-up
     const wrong = Object.entries(BEST).filter(([k, v]) => st[k] !== v);
     if (st.xclk === 5 && !wrong.length) return;
     console.log(`${now()} camera settings reset - applying sharp settings`);

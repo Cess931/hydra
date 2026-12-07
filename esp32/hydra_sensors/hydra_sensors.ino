@@ -49,20 +49,36 @@ DallasTemperature tempSensor(&oneWire);
 int tempCount = 0;
 
 float readPhVoltage() {
-  // 40 samples, drop the 5 lowest and 5 highest, average the rest
-  uint16_t s[40];
-  for (int i = 0; i < 40; i++) {
-    s[i] = analogReadMilliVolts(PH_PIN);
-    delay(4);
+  // 100 samples over ~0.5 s, drop the 20 lowest and 20 highest, average the middle 60
+  const int N = 100;
+  uint16_t s[N];
+  for (int i = 0; i < N; i++) {
+    s[i] = analogReadMilliVolts(PH_PIN);  // uses the chip's factory ADC calibration
+    delayMicroseconds(5000);
   }
-  for (int i = 1; i < 40; i++)
+  for (int i = 1; i < N; i++)
     for (int j = i; j > 0 && s[j - 1] > s[j]; j--) { uint16_t t = s[j]; s[j] = s[j - 1]; s[j - 1] = t; }
   uint32_t sum = 0;
-  for (int i = 5; i < 35; i++) sum += s[i];
-  return (sum / 30.0f) / 1000.0f;
+  for (int i = 20; i < N - 20; i++) sum += s[i];
+  return (sum / float(N - 40)) / 1000.0f;
 }
 
-float toPh(float v) { return constrain(7.0f + (v - ph7Voltage) * phSlope, 0.0f, 14.0f); }
+// pH electrode slope follows the Nernst equation: -59.16 mV/pH at 25 C, scaled by absolute temperature.
+// phSlope is calibrated at 25 C; correct it for the real water temperature from the DS18B20.
+float toPh(float v, float tempC) {
+  float t = isnan(tempC) ? 25.0f : constrain(tempC, 0.0f, 60.0f);
+  float slope = phSlope * (298.15f / (t + 273.15f));
+  return constrain(7.0f + (v - ph7Voltage) * slope, 0.0f, 14.0f);
+}
+
+// The PH-4502C output wanders +-0.1 V; average over ~1 minute (12 readings x 5 s),
+// but follow a real change (>0.25 V jump) straight away.
+float smoothV = NAN;
+float smoothPhVoltage(float v) {
+  if (isnan(smoothV) || fabs(v - smoothV) > 0.25f) smoothV = v;
+  else smoothV += (v - smoothV) / 12.0f;
+  return smoothV;
+}
 
 void loadCalibration() {
   prefs.begin("hydra", false);
@@ -112,7 +128,11 @@ void handleSerial() {
     showCalibration();
     return;
   }
-  float v = readPhVoltage();
+  float v = 0;
+  for (int i = 0; i < 5; i++) v += readPhVoltage() / 5;  // steady reading for calibration
+  float tc = isnan(lastTemp) ? 25.0f : lastTemp;
+  if (cmd == "cal4" || cmd == "cal10") v = ph7Voltage + (v - ph7Voltage) * 298.15f / (tc + 273.15f);  // store slope at 25 C
+  smoothV = NAN;
   if (cmd == "cal7") {
     ph7Voltage = v;
     prefs.putFloat("ph7v", ph7Voltage);
@@ -170,16 +190,17 @@ void loop() {
   if (millis() - last < SEND_EVERY_MS) return;
   last = millis();
 
-  float v  = readPhVoltage();
-  float ph = toPh(v);
-  bool phOk = v > 0.05f && v < 3.05f;  // 0 = wire loose, 3.1 = input over range
-
   if (!tempCount) { tempSensor.begin(); tempSensor.setResolution(12); tempCount = tempSensor.getDeviceCount(); }  // hot-plug retry
   float t = NAN;
   bool tempOk = readTemp(t);
   if (!tempOk) tempCount = 0;
 
-  Serial.printf("V=%.3f  pH=%.2f%s  temp=%s\n", v, ph, phOk ? "" : " (check pH wiring)",
+  float raw = readPhVoltage();
+  bool phOk = raw > 0.05f && raw < 3.05f;  // 0 = wire loose, 3.1 = input over range
+  float v  = phOk ? smoothPhVoltage(raw) : raw;
+  float ph = toPh(v, tempOk ? t : NAN);
+
+  Serial.printf("V=%.3f (raw %.3f)  pH=%.2f%s  temp=%s\n", v, raw, ph, phOk ? "" : " (check pH wiring)",
                 tempOk ? String(t, 2).c_str() : "no sensor");
 
   connectWifi();
