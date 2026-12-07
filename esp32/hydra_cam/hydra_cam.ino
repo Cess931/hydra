@@ -25,6 +25,9 @@
 
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+// Backup network, tried when the first one is not in range (leave as-is to skip)
+const char* WIFI2_SSID     = "YOUR_WIFI2_NAME";
+const char* WIFI2_PASSWORD = "YOUR_WIFI2_PASSWORD";
 const char* CAMERA_KEY    = "PASTE_CAMERA_KEY_HERE";   // leave as-is to skip website upload
 
 const char* SYSTEM_ID = "HS-4FBDF4";                    // Bill's system
@@ -243,12 +246,22 @@ void setup() {
 
   // 1) default network, 2) networks saved by the setup page, 3) setup page
   bool ok = false;
-  if (strcmp(WIFI_SSID, "YOUR_WIFI_NAME")) {
-    Serial.printf("Trying %s", WIFI_SSID);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print("."); }
+  // Show what the camera can see (it only sees 2.4 GHz networks)
+  int found = WiFi.scanNetworks();
+  Serial.printf("Wi-Fi networks seen: %d\n", found);
+  for (int i = 0; i < found; i++)
+    Serial.printf("  %s  (signal %d, channel %d)\n", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i));
+  const char* nets[][2] = {{WIFI_SSID, WIFI_PASSWORD}, {WIFI2_SSID, WIFI2_PASSWORD}};
+  for (auto& n : nets) {
+    if (ok || !strncmp(n[0], "YOUR_WIFI", 9)) continue;
+    bool seen = false;
+    for (int i = 0; i < found; i++) seen |= WiFi.SSID(i) == n[0];
+    if (!seen) { Serial.printf("%s not in range\n", n[0]); continue; }
+    Serial.printf("Trying %s", n[0]);
+    WiFi.begin(n[0], n[1]);
+    for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print("."); }
     ok = WiFi.status() == WL_CONNECTED;
-    Serial.println(ok ? " ok" : " not in range");
+    Serial.println(ok ? " connected" : " failed (wrong password?)");
   }
   if (!ok) {
     WiFiManager wm;
