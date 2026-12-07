@@ -44,7 +44,6 @@ import {
   FileText,
   X,
   Pencil,
-  Copy,
   Check,
   Cpu,
   Calendar,
@@ -1523,7 +1522,6 @@ function ProfileModal({
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(user.name);
-  const [copied, setCopied] = useState(false);
 
   // Close with the Escape key
   useEffect(() => {
@@ -1539,15 +1537,7 @@ function ProfileModal({
     setEditing(false);
   }
 
-  async function copyId() {
-    try {
-      await navigator.clipboard.writeText(user.systemId);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      // clipboard not available
-    }
-  }
+
 
   const details: { icon: React.ReactNode; label: string; value: string }[] = [
     { icon: <Mail className="w-4 h-4" />, label: "Email", value: user.email },
@@ -1632,20 +1622,6 @@ function ProfileModal({
           </div>
           <p className="text-sm text-stone-600">{user.email}</p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <button
-              onClick={copyId}
-              className="flex items-center gap-1.5 text-[11px] bg-[#7cb342]/15 text-[#4f7f25] px-2.5 py-1 rounded-full font-mono border border-[#7cb342]/30 hover:bg-[#7cb342]/25 transition"
-              title="Copy System ID"
-            >
-              {user.systemId}
-              {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-            </button>
-            <span className="flex items-center gap-1.5 text-[11px] text-[#4f7f25] px-2.5 py-1 rounded-full bg-white border border-stone-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#7cb342] animate-pulse" />
-              System online
-            </span>
-          </div>
         </div>
 
         {/* Account details */}
