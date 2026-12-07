@@ -1586,7 +1586,7 @@ function ProfileModal({
         </div>
 
         {/* Identity */}
-        <div className="px-6 -mt-10 pb-1">
+        <div className="relative z-10 px-6 -mt-10 pb-1">
           <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-[#7cb342] to-[#4f7f25] text-white text-3xl font-bold flex items-center justify-center border-4 border-[#f6f4ec] shadow-lg">
             {(name || user.name).charAt(0).toUpperCase()}
           </div>
