@@ -293,7 +293,11 @@ export default function App({
         
         {/* Status Bar Header */}
         <div className="px-6 py-2.5 flex justify-center items-center text-sm font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-[#2c4a33]">
-          <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          <span className="flex items-center gap-2.5">
+            <span>{new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</span>
+            <span className="text-[#a8d46f]">•</span>
+            <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          </span>
         </div>
 
         {/* Content Views */}
