@@ -265,6 +265,37 @@ export default function App({
     return () => clearInterval(interval);
   }, [currentUser]);
 
+  // Sensor Trends chart: last 24 h of real readings (15-min averages), refreshed every 30 s
+  const [trendsLive, setTrendsLive] = useState(false);
+  useEffect(() => {
+    if (!currentUser) return;
+    let stop = false;
+    const pull = async () => {
+      try {
+        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&hours=24`, { cache: "no-store" });
+        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null }[] };
+        if (stop || !series?.length) return;
+        setTrendsLive(true);
+        setChartData(
+          series.map((p) => ({
+            time: new Date(p.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+            pH: p.ph ?? NaN,
+            temp: p.temp ?? NaN,
+            EC: NaN,
+          })),
+        );
+      } catch {
+        // keep the last chart
+      }
+    };
+    pull();
+    const timer = setInterval(pull, 30_000);
+    return () => {
+      stop = true;
+      clearInterval(timer);
+    };
+  }, [currentUser]);
+
   // Real sensors (ESP32 dev kit): pH + water temperature override the simulation when fresh
   const [liveSensors, setLiveSensors] = useState(false);
   useEffect(() => {
@@ -368,6 +399,7 @@ export default function App({
             <AnalyticsView
               telemetry={telemetry}
               chartData={chartData}
+              trendsLive={trendsLive}
               subTab={analyticsSubTab}
               setSubTab={setAnalyticsSubTab}
               user={currentUser}
@@ -382,7 +414,9 @@ export default function App({
             <ReportsView
               user={currentUser}
               sensors={telemetry}
-              sensorHistory={chartData.map((p) => ({ time: p.time, pH: p.pH, temp: p.temp, ec: p.EC }))}
+              sensorHistory={chartData
+                .filter((p) => !Number.isNaN(p.pH) && !Number.isNaN(p.temp))
+                .map((p) => ({ time: p.time, pH: p.pH, temp: p.temp, ec: Number.isNaN(p.EC) ? telemetry.ec : p.EC }))}
             />
           )}
 
@@ -1060,6 +1094,7 @@ function HomeView({
 function AnalyticsView({
   telemetry,
   chartData,
+  trendsLive,
   subTab,
   setSubTab,
   user,
@@ -1067,6 +1102,7 @@ function AnalyticsView({
   user: UserData;
   telemetry: Telemetry;
   chartData: HistoricalDataPoint[];
+  trendsLive?: boolean;
   subTab: AnalyticsSubTab;
   setSubTab: React.Dispatch<React.SetStateAction<AnalyticsSubTab>>;
 }) {
@@ -1120,6 +1156,14 @@ function AnalyticsView({
           <h3 className="text-xs font-bold text-[#1f3324] tracking-wide">
             Sensor Trends <span className="text-stone-600/60 font-normal">(Last 24 Hours)</span>
           </h3>
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+              trendsLive ? "bg-[#7cb342]/10 border-[#7cb342]/30 text-[#4f7f25]" : "bg-stone-100 border-stone-200 text-stone-500"
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${trendsLive ? "bg-[#7cb342] animate-pulse" : "bg-stone-400"}`} />
+            {trendsLive ? "Live from ESP32 sensors" : "Sample data"}
+          </span>
         </div>
 
         {/* Legend */}
@@ -1134,12 +1178,12 @@ function AnalyticsView({
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#A855F7]" />
-            <span>EC (mS/cm)</span>
+            <span>EC (mS/cm){trendsLive && <span className="text-stone-400"> · no sensor yet</span>}</span>
           </div>
         </div>
 
         {/* Recharts Area Chart */}
-        <div className="h-44 w-full -ml-4">
+        <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={chartData} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
               <defs>
@@ -1158,7 +1202,8 @@ function AnalyticsView({
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#a3c585" strokeOpacity={0.35} />
               <XAxis dataKey="time" stroke="#6b7a5e" fontSize={10} tickLine={false} />
-              <YAxis stroke="#6b7a5e" fontSize={10} tickLine={false} domain={[0, 30]} />
+              <YAxis yAxisId="ph" stroke="#6b7a5e" fontSize={10} tickLine={false} domain={[0, 14]} ticks={[0, 3.5, 7, 10.5, 14]} width={34} />
+              <YAxis yAxisId="temp" orientation="right" stroke="#d99a00" fontSize={10} tickLine={false} domain={[0, 40]} unit="°" width={34} />
               <Tooltip
                 contentStyle={{
                   backgroundColor: "#ffffff",
@@ -1168,9 +1213,9 @@ function AnalyticsView({
                   color: "#1f3324",
                 }}
               />
-              <Area type="monotone" dataKey="temp" stroke="#FFB800" strokeWidth={2} fillOpacity={1} fill="url(#colorTemp)" />
-              <Area type="monotone" dataKey="EC" stroke="#A855F7" strokeWidth={2} fillOpacity={1} fill="url(#colorEC)" />
-              <Area type="monotone" dataKey="pH" stroke="#a3c585" strokeWidth={2} fillOpacity={1} fill="url(#colorPH)" />
+              <Area yAxisId="temp" type="monotone" dataKey="temp" name="Temp (°C)" stroke="#FFB800" strokeWidth={2} fillOpacity={1} fill="url(#colorTemp)" connectNulls />
+              <Area yAxisId="ph" type="monotone" dataKey="EC" name="EC (mS/cm)" stroke="#A855F7" strokeWidth={2} fillOpacity={1} fill="url(#colorEC)" connectNulls />
+              <Area yAxisId="ph" type="monotone" dataKey="pH" name="pH" stroke="#7cb342" strokeWidth={2} fillOpacity={1} fill="url(#colorPH)" connectNulls />
             </AreaChart>
           </ResponsiveContainer>
         </div>
