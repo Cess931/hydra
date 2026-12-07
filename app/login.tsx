@@ -4,6 +4,7 @@ import Link from "next/link";
 import hydraLogo from "../hydralogo.png";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
+import { TEMP_GRADES, tempGrade } from "./lib/temp-grade";
 import PlantCamera from "./plant-camera";
 import LeafHealth from "./leaf-health";
 import SavedSnapshots from "./saved-snapshots";
@@ -94,6 +95,10 @@ type Telemetry = {
 // Target ranges for leafy greens; shared by the cards, anomaly check and alerts
 type Tone = "good" | "warn";
 function readingStatus(kind: "pH" | "temp" | "ec", v: number): { label: string; tone: Tone; tip: string } {
+  if (kind === "temp") {
+    const g = tempGrade(v);
+    return { label: g.label, tone: g.ok ? "good" : "warn", tip: `Water ${v}°C is ${g.label.toLowerCase()} (${g.range}). ${g.meaning} ${g.action}` };
+  }
   const r = { pH: [5.5, 6.5], temp: [18, 26], ec: [0.8, 2.0] }[kind];
   const name = { pH: "pH", temp: "Water temperature", ec: "EC" }[kind];
   if (v < r[0]) return { label: "Low", tone: "warn", tip: `${name} ${v} is below ${r[0]}–${r[1]}.` };
@@ -1065,9 +1070,24 @@ function HomeView({
           <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
             {telemetry.temp} <span className="text-base font-sans font-normal text-stone-600">°C</span>
           </div>
-          <span title={tempStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(tempStatus.tone)}`}>
+          <span title={tempStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${tempGrade(telemetry.temp).badge}`}>
             {tempStatus.label}
           </span>
+          {/* 10-30 C scale with the grade bands and a marker */}
+          <div className="relative mt-2.5 h-1.5 rounded-full overflow-hidden flex" title="Below 15 too cold · 15-18 acceptable · 18-22 optimal · 22-24 acceptable · 24-26 warning · above 26 critical">
+            <span className="bg-sky-400" style={{ width: "25%" }} />
+            <span className="bg-yellow-300" style={{ width: "15%" }} />
+            <span className="bg-[#7cb342]" style={{ width: "20%" }} />
+            <span className="bg-yellow-300" style={{ width: "10%" }} />
+            <span className="bg-orange-400" style={{ width: "10%" }} />
+            <span className="bg-red-400" style={{ width: "20%" }} />
+          </div>
+          <div className="relative h-2">
+            <span
+              className="absolute -top-0.5 w-0 h-0 border-x-4 border-x-transparent border-b-[6px] border-b-[#1f3324] -translate-x-1/2 transition-all"
+              style={{ left: `${Math.min(100, Math.max(0, ((telemetry.temp - 10) / 20) * 100))}%` }}
+            />
+          </div>
         </div>
 
         {/* EC / TDS Card */}
@@ -1261,6 +1281,53 @@ function AnalyticsView({
         </div>
       </div>
 
+      {/* Water temperature grading */}
+      <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 shadow-lg">
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <h3 className="text-xs font-bold text-[#1f3324] tracking-wide flex items-center gap-2">
+            <Thermometer className="w-4 h-4 text-[#4f7f25]" /> Water Temperature Grading
+          </h3>
+          <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${tempGrade(telemetry.temp).badge}`}>
+            Now {telemetry.temp}°C · {tempGrade(telemetry.temp).label}
+          </span>
+        </div>
+        <p className="text-[11px] text-stone-600 mb-3">
+          Ideal nutrient solution is 18–22°C. Warm water holds less oxygen and encourages root rot, so too hot is the bigger risk.
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-left text-stone-500 border-b border-stone-200">
+                <th className="py-1.5 pr-3 font-semibold">Grade</th>
+                <th className="py-1.5 pr-3 font-semibold">Temperature</th>
+                <th className="py-1.5 pr-3 font-semibold">What it means</th>
+                <th className="py-1.5 font-semibold">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {TEMP_GRADES.map((g) => {
+                const now = tempGrade(telemetry.temp) === g;
+                return (
+                  <tr key={g.range} className={`border-b border-stone-100 last:border-0 ${now ? "bg-[#7cb342]/10 font-semibold" : ""}`}>
+                    <td className="py-2 pr-3 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className={`w-2.5 h-2.5 rounded-full ${g.dot}`} />
+                        {g.label}
+                        {now && <span className="text-[9px] text-[#4f7f25]">◀ now</span>}
+                      </span>
+                    </td>
+                    <td className="py-2 pr-3 whitespace-nowrap text-stone-700">{g.range}</td>
+                    <td className="py-2 pr-3 text-stone-700">{g.meaning}</td>
+                    <td className="py-2 text-stone-700">{g.action}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[10px] text-stone-500">Leafy greens like lettuce prefer the cooler end (18–20°C) and bolt or turn bitter when warm.</p>
+      </div>
+
       {/* AI Leaf Dryness Analysis */}
       <LeafHealth user={user} sensors={telemetry} />
 
@@ -1373,8 +1440,8 @@ function AlertsView({
   const t = readingStatus("temp", telemetry.temp);
   alerts.push({
     id: 3,
-    title: t.tone === "good" ? "Water temperature is comfortable" : `Water is too ${t.label === "Low" ? "cold" : "warm"}`,
-    desc: t.tone === "good" ? t.tip : `${t.tip} ${t.label === "Low" ? "Roots grow slowly when cold." : "Shade the tank or add aeration."}`,
+    title: `Water temperature: ${t.label} (${telemetry.temp}°C)`,
+    desc: t.tip,
     time: when,
     type: t.tone === "good" ? "success" : "warning",
   });

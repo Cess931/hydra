@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { X, ChevronRight, RefreshCw } from "lucide-react";
+import { tempGrade } from "./lib/temp-grade";
 
 type Readings = { pH: number; temp: number; ec: number };
 export type HelperTarget = "home" | "analytics" | "cameras" | "alerts" | "reports";
@@ -14,9 +15,12 @@ function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
   else if (pH > 6.5) tips.push({ level: "warn", text: `pH is high (${pH}). Add a little pH Down to reach 5.5–6.5.`, go: "home", action: "Check water" });
   else tips.push({ level: "good", text: `pH ${pH} is just right for your plants.`, go: "home", action: "View pH" });
 
-  if (temp < 18) tips.push({ level: "warn", text: `Water is cold (${temp}°C). Roots grow slowly below 18°C.`, go: "home", action: "Check water" });
-  else if (temp > 26) tips.push({ level: "warn", text: `Water is warm (${temp}°C). Shade the tank or add aeration.`, go: "home", action: "Check water" });
-  else tips.push({ level: "good", text: `Water temperature ${temp}°C is comfortable.`, go: "home", action: "View temperature" });
+  const g = tempGrade(temp);
+  tips.push(
+    g.ok
+      ? { level: "good", text: `Water ${temp}°C is ${g.label.toLowerCase()} (${g.range}).`, go: "analytics", action: "See grading" }
+      : { level: "warn", text: `Water ${temp}°C is ${g.label.toLowerCase()}. ${g.action}`, go: "analytics", action: "See grading" },
+  );
 
   if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.`, go: "home", action: "Check nutrients" });
   else if (ec > 2.0) tips.push({ level: "warn", text: `Nutrients are strong (EC ${ec}). Top up with plain water.`, go: "home", action: "Check nutrients" });
