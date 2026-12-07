@@ -1,0 +1,132 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { X } from "lucide-react";
+
+type Readings = { pH: number; temp: number; ec: number };
+type Tip = { level: "good" | "warn"; text: string };
+
+// Simple care rules for leafy greens (lettuce) in hydroponics
+function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
+  const tips: Tip[] = [];
+  if (pH < 5.5) tips.push({ level: "warn", text: `pH is low (${pH}). Add a little pH Up to reach 5.5–6.5.` });
+  else if (pH > 6.5) tips.push({ level: "warn", text: `pH is high (${pH}). Add a little pH Down to reach 5.5–6.5.` });
+  else tips.push({ level: "good", text: `pH ${pH} is just right for your plants.` });
+
+  if (temp < 18) tips.push({ level: "warn", text: `Water is cold (${temp}°C). Roots grow slowly below 18°C.` });
+  else if (temp > 26) tips.push({ level: "warn", text: `Water is warm (${temp}°C). Shade the tank or add aeration.` });
+  else tips.push({ level: "good", text: `Water temperature ${temp}°C is comfortable.` });
+
+  if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.` });
+  else if (ec > 2.0) tips.push({ level: "warn", text: `Nutrients are strong (EC ${ec}). Top up with plain water.` });
+  else tips.push({ level: "good", text: `Nutrient level (EC ${ec} mS/cm) looks good.` });
+
+  const warnings = tips.filter((t) => t.level === "warn").length;
+  tips.unshift(
+    warnings
+      ? { level: "warn", text: `Hi ${name}! ${warnings} thing${warnings > 1 ? "s" : ""} need${warnings > 1 ? "" : "s"} your attention.` }
+      : { level: "good", text: `Hi ${name}! Everything looks healthy today.` },
+  );
+  tips.push({ level: "good", text: "Plant Monitoring checks your leaves every minute." });
+  return tips;
+}
+
+function Robot({ size = 64 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 100 100" aria-hidden="true">
+      {/* antenna with a sprout */}
+      <line x1="50" y1="22" x2="50" y2="10" stroke="#4f7f25" strokeWidth="4" strokeLinecap="round" />
+      <path d="M50 11c-6-7-14-6-15-1 6 3 11 3 15 1z" fill="#a8d46f" />
+      <path d="M50 11c6-7 14-6 15-1-6 3-11 3-15 1z" fill="#7cb342" />
+      {/* ears */}
+      <rect x="8" y="42" width="12" height="22" rx="5" fill="#4f7f25" />
+      <rect x="80" y="42" width="12" height="22" rx="5" fill="#4f7f25" />
+      {/* head */}
+      <rect x="16" y="22" width="68" height="62" rx="22" fill="#7cb342" />
+      <rect x="24" y="31" width="52" height="42" rx="15" fill="#1f3324" />
+      {/* eyes */}
+      <rect x="35" y="41" width="9" height="13" rx="4.5" fill="#f6f4ec" className="robot-eye" />
+      <rect x="56" y="41" width="9" height="13" rx="4.5" fill="#f6f4ec" className="robot-eye" />
+      {/* cheeks + smile */}
+      <circle cx="31" cy="60" r="3.5" fill="#d98a7a" opacity="0.85" />
+      <circle cx="69" cy="60" r="3.5" fill="#d98a7a" opacity="0.85" />
+      <path d="M43 61q7 6 14 0" stroke="#a8d46f" strokeWidth="3" fill="none" strokeLinecap="round" />
+      {/* water drop below */}
+      <path d="M50 84c-4 6-5 8-5 10a5 5 0 0010 0c0-2-1-4-5-10z" fill="#3b82f6" />
+    </svg>
+  );
+}
+
+export default function RobotHelper({ readings, name }: { readings: Readings; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [hidden, setHidden] = useState(false);
+  const tips = useMemo(() => tipsFor(readings, name.split(" ")[0] || name), [readings, name]);
+  const tip = tips[index % tips.length];
+
+  // Rotate the bubble message
+  useEffect(() => {
+    const timer = setInterval(() => setIndex((i) => i + 1), 8000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="fixed right-4 bottom-24 lg:right-8 lg:bottom-8 z-60 flex flex-col items-end gap-3">
+      {open && (
+        <div className="w-80 max-w-[calc(100vw-2rem)] rounded-2xl bg-white border border-stone-200 shadow-2xl overflow-hidden animate-fadeIn">
+          <div className="flex items-center justify-between px-4 py-3 bg-[#1f3324] text-white">
+            <div className="flex items-center gap-2">
+              <Robot size={28} />
+              <div className="leading-tight">
+                <div className="text-sm font-semibold">Sprout</div>
+                <div className="text-[11px] text-[#c9d6b5]">Your HydroSense helper</div>
+              </div>
+            </div>
+            <button onClick={() => setOpen(false)} className="p-1 rounded-lg hover:bg-white/10" aria-label="Close tips">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <ul className="p-3 space-y-2 max-h-80 overflow-y-auto">
+            {tips.map((t, i) => (
+              <li
+                key={i}
+                className={`text-sm px-3 py-2 rounded-xl border ${
+                  t.level === "warn"
+                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                    : "bg-[#7cb342]/10 border-[#7cb342]/25 text-[#2c4a33]"
+                }`}
+              >
+                {t.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex items-end gap-2">
+        {!open && !hidden && (
+          <button
+            onClick={() => setOpen(true)}
+            className={`hidden sm:block max-w-64 text-left text-sm font-medium px-4 py-2.5 rounded-full bg-white shadow-lg border-2 transition ${
+              tip.level === "warn" ? "border-amber-400 text-amber-800" : "border-[#7cb342] text-[#1f3324]"
+            }`}
+          >
+            {tip.text}
+          </button>
+        )}
+        <button
+          onClick={() => {
+            setOpen((o) => !o);
+            setHidden(false);
+          }}
+          onDoubleClick={() => setHidden((h) => !h)}
+          className="robot-float shrink-0 drop-shadow-xl hover:scale-105 transition-transform"
+          aria-label="Open HydroSense helper"
+          title="Sprout, your HydroSense helper"
+        >
+          <Robot />
+        </button>
+      </div>
+    </div>
+  );
+}

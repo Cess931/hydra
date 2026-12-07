@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import hydraLogo from "../hydralogo.png";
 import QrScanner from "./qr-scanner";
+import RobotHelper from "./robot-helper";
 import PlantCamera from "./plant-camera";
 import LeafHealth from "./leaf-health";
 import SavedSnapshots from "./saved-snapshots";
@@ -425,6 +426,8 @@ export default function App({
           </div>
         </nav>
       </div>
+
+      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec }} name={currentUser.name} />
 
       {profileOpen && (
         <ProfileModal
