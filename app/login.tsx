@@ -91,6 +91,20 @@ type Telemetry = {
   waterLevel: number;
 };
 
+// Target ranges for leafy greens; shared by the cards, anomaly check and alerts
+type Tone = "good" | "warn";
+function readingStatus(kind: "pH" | "temp" | "ec", v: number): { label: string; tone: Tone; tip: string } {
+  const r = { pH: [5.5, 6.5], temp: [18, 26], ec: [0.8, 2.0] }[kind];
+  const name = { pH: "pH", temp: "Water temperature", ec: "EC" }[kind];
+  if (v < r[0]) return { label: "Low", tone: "warn", tip: `${name} ${v} is below ${r[0]}–${r[1]}.` };
+  if (v > r[1]) return { label: "High", tone: "warn", tip: `${name} ${v} is above ${r[0]}–${r[1]}.` };
+  return { label: "Normal", tone: "good", tip: `${name} ${v} is within ${r[0]}–${r[1]}.` };
+}
+const badgeClass = (tone: Tone) =>
+  tone === "good"
+    ? "bg-[#7cb342]/20 text-[#4f7f25] border-[#7cb342]/30"
+    : "bg-amber-100 text-amber-800 border-amber-300";
+
 type HistoricalDataPoint = {
   time: string;
   pH: number;
@@ -389,6 +403,7 @@ export default function App({
             <HomeView
               user={currentUser}
               telemetry={telemetry}
+              liveSensors={liveSensors}
               language={language}
               onNavigateAnalytics={() => setActiveTab("analytics")}
               onOpenSettings={() => setProfileOpen(true)}
@@ -408,7 +423,9 @@ export default function App({
 
           {activeTab === "cameras" && <CameraView systemId={currentUser.systemId} />}
 
-          {activeTab === "alerts" && <AlertsView user={currentUser} />}
+          {activeTab === "alerts" && (
+            <AlertsView user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} />
+          )}
 
           {activeTab === "reports" && (
             <ReportsView
@@ -452,7 +469,11 @@ export default function App({
             label="Alerts"
             active={activeTab === "alerts"}
             onClick={() => setActiveTab("alerts")}
-            badge={2}
+            badge={
+              (liveSensors ? 0 : 1) +
+              [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp)].filter((x) => x.tone === "warn").length ||
+              undefined
+            }
           />
           <div className="hidden lg:block">
             <NavItem
@@ -931,16 +952,21 @@ function AuthScreen({
 function HomeView({
   user,
   telemetry,
+  liveSensors,
   language,
   onNavigateAnalytics,
   onOpenSettings,
 }: {
   user: UserData;
   telemetry: Telemetry;
+  liveSensors: boolean;
   language: Language;
   onNavigateAnalytics: () => void;
   onOpenSettings: () => void;
 }) {
+  const phStatus = readingStatus("pH", telemetry.pH);
+  const tempStatus = readingStatus("temp", telemetry.temp);
+  const ecStatus = readingStatus("ec", telemetry.ec);
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Brand Header */}
@@ -1006,6 +1032,14 @@ function HomeView({
       <div className="flex items-center gap-2 mb-3">
         <Droplets className="w-4 h-4 text-[#6b9a3d]" />
         <h3 className="text-xs font-semibold text-stone-800 tracking-wider uppercase">Water Quality</h3>
+        <span
+          className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+            liveSensors ? "bg-[#7cb342]/10 border-[#7cb342]/30 text-[#4f7f25]" : "bg-stone-100 border-stone-200 text-stone-500"
+          }`}
+        >
+          <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#7cb342] animate-pulse" : "bg-stone-400"}`} />
+          {liveSensors ? "Live · ESP32" : "Sensors offline · sample values"}
+        </span>
       </div>
       <div className="grid grid-cols-3 gap-3 lg:gap-4">
         {/* pH Card */}
@@ -1017,8 +1051,8 @@ function HomeView({
           <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
             {telemetry.pH}
           </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cb342]/20 text-[#4f7f25] text-[10px] font-semibold border border-[#7cb342]/30">
-            Normal
+          <span title={phStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(phStatus.tone)}`}>
+            {phStatus.label}
           </span>
         </div>
 
@@ -1031,8 +1065,8 @@ function HomeView({
           <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
             {telemetry.temp} <span className="text-base font-sans font-normal text-stone-600">°C</span>
           </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cb342]/20 text-[#4f7f25] text-[10px] font-semibold border border-[#7cb342]/30">
-            Normal
+          <span title={tempStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(tempStatus.tone)}`}>
+            {tempStatus.label}
           </span>
         </div>
 
@@ -1045,9 +1079,15 @@ function HomeView({
           <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
             {telemetry.ec} <span className="text-xs font-sans font-normal text-stone-600">mS/cm</span>
           </div>
-          <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#7cb342]/20 text-[#4f7f25] text-[10px] font-semibold border border-[#7cb342]/30">
-            Normal
-          </span>
+          {liveSensors ? (
+            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200">
+              No sensor yet
+            </span>
+          ) : (
+          <span title={ecStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(ecStatus.tone)}`}>
+              {ecStatus.label}
+            </span>
+          )}
         </div>
       </div>
       </div>
@@ -1227,24 +1267,38 @@ function AnalyticsView({
       {/* Snapshot AI pictures saved to this account */}
       <SavedSnapshots systemId={user.systemId} />
 
-      {/* Anomaly Detection Card */}
+      {/* Anomaly Detection Card (from the live readings) */}
       <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
         <div className="flex items-center gap-2 mb-3">
           <ShieldCheck className="w-4 h-4 text-[#4f7f25]" />
           <h3 className="text-xs font-bold text-[#1f3324] tracking-wide">Anomaly Detection</h3>
         </div>
 
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#7cb342]/20 border border-[#7cb342]/40 flex items-center justify-center text-[#4f7f25] shrink-0 mt-0.5">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="text-xs font-bold text-[#4f7f25]">No anomaly detected</div>
-            <p className="text-[11px] text-stone-800/80 leading-relaxed mt-1">
-              Water quality and environmental conditions are within normal target parameters.
-            </p>
-          </div>
-        </div>
+        {(() => {
+          const issues = [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp)].filter((x) => x.tone === "warn");
+          const ok = issues.length === 0;
+          return (
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border ${
+                  ok ? "bg-[#7cb342]/20 border-[#7cb342]/40 text-[#4f7f25]" : "bg-amber-100 border-amber-300 text-amber-700"
+                }`}
+              >
+                {ok ? <CheckCircle2 className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
+              </div>
+              <div>
+                <div className={`text-xs font-bold ${ok ? "text-[#4f7f25]" : "text-amber-800"}`}>
+                  {ok ? "No anomaly detected" : `${issues.length} reading${issues.length > 1 ? "s" : ""} out of range`}
+                </div>
+                <p className="text-[11px] text-stone-800/80 leading-relaxed mt-1">
+                  {ok
+                    ? `pH ${telemetry.pH} and water temperature ${telemetry.temp}°C are within target ranges.`
+                    : issues.map((i) => i.tip).join(" ")}
+                </p>
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
@@ -1268,7 +1322,17 @@ function CameraView({ systemId }: { systemId: string }) {
 // ============================================================================
 // ALERTS & NOTIFICATIONS VIEW
 // ============================================================================
-function AlertsView({ user }: { user: UserData }) {
+function AlertsView({
+  user,
+  telemetry,
+  liveSensors,
+  lastUpdated,
+}: {
+  user: UserData;
+  telemetry: Telemetry;
+  liveSensors: boolean;
+  lastUpdated: string;
+}) {
   const [sendState, setSendState] = useState<
     Record<number, { status: "sending" | "sent" | "error"; message?: string }>
   >({});
@@ -1292,35 +1356,36 @@ function AlertsView({ user }: { user: UserData }) {
     }
   }
 
-  const alerts = [
-    {
-      id: 1,
-      title: "pH Level Normalization",
-      desc: "pH balanced automatically after automated dosing at 08:30 AM.",
-      time: "25 mins ago",
-      type: "info",
-    },
-    {
-      id: 2,
-      title: "Water Reservoir Refill Needed Soon",
-      desc: "Tank level at 78%. Recommended refill in 48 hours.",
-      time: "2 hours ago",
-      type: "warning",
-    },
-    {
-      id: 3,
-      title: "Weekly AI Scan Completed",
-      desc: "All 24 crop beds reported healthy root structures.",
-      time: "1 day ago",
-      type: "success",
-    },
-  ];
+  // Built from the live ESP32 readings
+  const alerts: { id: number; title: string; desc: string; time: string; type: string }[] = [];
+  const when = liveSensors ? `Live · ${lastUpdated}` : "Now";
+  if (!liveSensors) {
+    alerts.push({ id: 1, title: "Sensors offline", desc: "No reading from the ESP32 in the last minute. Check its power and Wi-Fi.", time: when, type: "warning" });
+  }
+  const ph = readingStatus("pH", telemetry.pH);
+  alerts.push({
+    id: 2,
+    title: ph.tone === "good" ? "pH is in range" : `pH is ${ph.label.toLowerCase()}`,
+    desc: ph.tone === "good" ? ph.tip : `${ph.tip} ${ph.label === "Low" ? "Add a little pH Up." : "Add a little pH Down."}`,
+    time: when,
+    type: ph.tone === "good" ? "success" : "warning",
+  });
+  const t = readingStatus("temp", telemetry.temp);
+  alerts.push({
+    id: 3,
+    title: t.tone === "good" ? "Water temperature is comfortable" : `Water is too ${t.label === "Low" ? "cold" : "warm"}`,
+    desc: t.tone === "good" ? t.tip : `${t.tip} ${t.label === "Low" ? "Roots grow slowly when cold." : "Shade the tank or add aeration."}`,
+    time: when,
+    type: t.tone === "good" ? "success" : "warning",
+  });
 
   return (
     <div className="space-y-4 animate-fadeIn">
       <div className="flex justify-between items-center py-2">
         <h2 className="text-lg font-bold text-[#1f3324]">System Alerts</h2>
-        <span className="text-xs text-stone-600/70">3 Notifications</span>
+        <span className="text-xs text-stone-600/70">
+          {alerts.filter((a) => a.type === "warning").length} need attention · {alerts.length} total
+        </span>
       </div>
 
       <div className="space-y-2.5">
