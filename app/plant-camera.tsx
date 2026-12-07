@@ -2,12 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Loader2, Video } from "lucide-react";
-import { cameraStreamUrl } from "./lib/camera-url";
 import PlantInsights from "./plant-insights";
 import { analyzeLeaves, healthScore } from "./lib/leaf-analysis";
 
 type Status = "loading" | "unassigned" | "idle" | "connecting" | "live" | "error";
-type Assigned = { host: string };
 export type SavedSnapshot = {
   id: string;
   t: number;
@@ -39,12 +37,13 @@ function toJpeg(img: HTMLImageElement, maxSide: number) {
 }
 
 // Farmer view: uses only the ESP32-CAM the admin assigned to this system
+const POLL_MS = 1000;
+const STALE_MS = 20000; // no new frame for 20s = camera offline
+
 export default function PlantCamera({ systemId }: { systemId?: string }) {
-  const [assigned, setAssigned] = useState<Assigned | null>(null);
   const [status, setStatus] = useState<Status>("loading");
   const [size, setSize] = useState({ w: 16, h: 9 });
   const [streamUrl, setStreamUrl] = useState("");
-  const [reload, setReload] = useState(0);
   const [flash, setFlash] = useState(false);
   const [saving, setSaving] = useState(false);
   const [countdown, setCountdown] = useState(SNAPSHOT_EVERY_S);
@@ -54,10 +53,46 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
   const getFrame = useCallback(() => imgRef.current, []);
 
-  const connect = useCallback((cam: Assigned) => {
-    setStatus("connecting");
-    setStreamUrl(cameraStreamUrl(cam.host));
-  }, []);
+  // Pull the newest frame the ESP32-CAM uploaded, about once a second
+  useEffect(() => {
+    if (!systemId) return;
+    let stopped = false;
+    let lastUrl = "";
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/camera-frame?systemId=${encodeURIComponent(systemId)}&t=${Date.now()}`, {
+          cache: "no-store",
+        });
+        if (stopped) return;
+        if (res.status === 404) {
+          setStatus((s) => (s === "loading" ? "unassigned" : s === "live" ? "error" : s));
+        } else if (res.ok) {
+          const t = Number(res.headers.get("X-Frame-Time") || 0);
+          if (t && Date.now() - t > STALE_MS) {
+            setStatus("error");
+          } else {
+            const url = URL.createObjectURL(await res.blob());
+            if (stopped) return URL.revokeObjectURL(url);
+            setStreamUrl(url);
+            if (lastUrl) setTimeout(((u) => () => URL.revokeObjectURL(u))(lastUrl), 3000);
+            lastUrl = url;
+          }
+        } else {
+          setStatus("error");
+        }
+      } catch {
+        if (!stopped) setStatus("error");
+      }
+      if (!stopped) timer = setTimeout(tick, document.visibilityState === "visible" ? POLL_MS : 5000);
+    };
+    tick();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+    };
+  }, [systemId]);
 
   // This account's saved snapshots + history
   const loadSaved = useCallback(async () => {
@@ -74,45 +109,6 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     const t = setTimeout(loadSaved, 0);
     return () => clearTimeout(t);
   }, [loadSaved]);
-
-  // Auto-reconnect when the phone isn't reachable
-  useEffect(() => {
-    if (status !== "error" || !assigned) return;
-    const timer = setTimeout(() => connect(assigned), 4000);
-    return () => clearTimeout(timer);
-  }, [status, assigned, connect]);
-
-  // No camera yet: keep checking until the admin assigns one
-  useEffect(() => {
-    if (status !== "unassigned") return;
-    const timer = setTimeout(() => setReload((n) => n + 1), 10000);
-    return () => clearTimeout(timer);
-  }, [status]);
-
-  // Load the camera assigned by the admin, then connect automatically
-  useEffect(() => {
-    let cancelled = false;
-    const url = systemId ? `/api/camera?systemId=${encodeURIComponent(systemId)}` : "";
-    (url ? fetch(url).then((r) => r.json()) : Promise.resolve({ camera: null }))
-      .then((d) => {
-        if (cancelled) return;
-        if (!d.camera) {
-          setAssigned(null);
-          setStreamUrl("");
-          setStatus("unassigned");
-          return;
-        }
-        const cam = { host: String(d.camera.url) };
-        setAssigned(cam);
-        connect(cam);
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [systemId, reload, connect]);
 
   // Snapshot AI: take a picture, analyze it, save to this account
   const snapshotAI = useCallback(async () => {
@@ -187,11 +183,11 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
   const message: Record<Status, string> = {
     loading: "Loading your camera...",
-    unassigned: "No camera is connected to your system yet. Ask your admin to connect your ESP32-CAM.",
+    unassigned: "No camera is connected to your system yet. Turn on your ESP32-CAM and it will appear here.",
     idle: "Starting camera...",
     connecting: "Connecting to your camera...",
     live: "",
-    error: "Waiting for your ESP32-CAM... Make sure it is powered on and its link is running. It will connect automatically.",
+    error: "Your ESP32-CAM is offline. Make sure it is powered on and connected to Wi-Fi. It will reconnect automatically.",
   };
 
   return (
@@ -206,17 +202,13 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           <img
             ref={imgRef}
             src={streamUrl}
-            crossOrigin="anonymous"
             alt="Live plant camera"
             className={`absolute inset-0 w-full h-full object-contain ${live ? "" : "opacity-0"}`}
             onLoad={(e) => {
               setStatus("live");
               setSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
             }}
-            onError={() => {
-              setStreamUrl("");
-              setStatus("error");
-            }}
+            onError={() => setStatus("error")}
           />
         )}
 
@@ -238,7 +230,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         {flash && <div className="absolute inset-0 bg-white pointer-events-none" />}
 
         <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-stone-200 text-[10px] font-mono text-stone-600">
-          CAM 01{assigned ? " · ESP32-CAM" : ""}
+          CAM 01 · ESP32-CAM
         </div>
         {live && (
           <div className="absolute top-3 right-3 bg-red-600/80 text-[#1f3324] text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">
@@ -247,7 +239,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         )}
         <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center gap-2 text-xs text-slate-300">
           <span className="bg-black/60 px-2 py-1 rounded backdrop-blur-sm">
-            {live ? `${size.w}×${size.h}` : "Offline"}
+            {live ? `${size.w}×${size.h}` : status === "error" ? "Offline" : "Waiting"}
           </span>
           <button
             onClick={snapshotAI}

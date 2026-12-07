@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { isCameraUrl, cameraStreamUrl } from "../lib/camera-url";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -17,7 +16,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  Smartphone,
   Video,
   ShieldCheck,
   Trash2,
@@ -34,8 +32,7 @@ type Client = {
   systemId: string;
   createdAt: number;
   qr: string; // text encoded in the farmer's QR badge
-  cameraHost?: string;
-  cameraPort?: number;
+  cameraKey?: string;
 };
 type NewFarmer = { name: string; email: string; phone: string; farm: string };
 type LogEntry = {
@@ -248,14 +245,14 @@ function Logo() {
 const NAV: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4.5 h-4.5" /> },
   { id: "badges", label: "Farmer Accounts", icon: <Users className="w-4.5 h-4.5" /> },
-  { id: "cameras", label: "Cameras", icon: <Smartphone className="w-4.5 h-4.5" /> },
+  { id: "cameras", label: "Cameras", icon: <Video className="w-4.5 h-4.5" /> },
   { id: "alerts", label: "Email Log", icon: <Mail className="w-4.5 h-4.5" /> },
 ];
 
 const TITLES: Record<Section, { title: string; subtitle: string }> = {
   overview: { title: "Overview", subtitle: "A quick look at your HydroSense farmers and alerts." },
   badges: { title: "Farmer Accounts", subtitle: "Create farmer accounts and their QR sign-in badges." },
-  cameras: { title: "Cameras", subtitle: "Connect each farmer's ESP32-CAM by its https link." },
+  cameras: { title: "Cameras", subtitle: "Bill's ESP32-CAM sends photos straight to HydroSense. No tunnel needed." },
   alerts: { title: "Email Log", subtitle: "Every email HydroSense has sent to your farmers." },
 };
 
@@ -426,7 +423,6 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
             <CameraSetup
               clients={clients}
               loading={loadingFarmers}
-              onSaved={(f) => setClients((prev) => prev.map((c) => (c.id === f.id ? f : c)))}
               goCreate={() => go("badges")}
             />
           )}
@@ -820,25 +816,22 @@ function QrModal({
 function CameraSetup({
   clients,
   loading,
-  onSaved,
   goCreate,
 }: {
   clients: Client[];
   loading: boolean;
-  onSaved: (farmer: Client) => void;
   goCreate: () => void;
 }) {
-  const [preview, setPreview] = useState<{ name: string; host: string } | null>(null);
-  const connected = clients.filter((c) => c.cameraHost).length;
+  const cams = clients.filter((c) => c.cameraKey);
 
   return (
     <div className="flex flex-col gap-6">
       {/* How to */}
       <div className={card + " p-5 grid gap-4 md:grid-cols-3"}>
         {[
-          { n: 1, t: "Power on the ESP32-CAM", d: "Flash CameraWebServer, connect it to the farm Wi-Fi and note its IP from the Serial Monitor." },
-          { n: 2, t: "Start the tunnel", d: "On a computer on the same Wi-Fi run: cloudflared tunnel --url http://ESP32-IP:81" },
-          { n: 3, t: "Paste the link below", d: "Copy the https://…trycloudflare.com link it prints, then Test and Save." },
+          { n: 1, t: "Open the sketch", d: "In the HydroSense repo open esp32/hydra_cam/hydra_cam.ino in the Arduino IDE (board: AI Thinker ESP32-CAM)." },
+          { n: 2, t: "Fill in 4 settings", d: "Wi-Fi name, Wi-Fi password, the System ID and the camera key below." },
+          { n: 3, t: "Upload and power on", d: "The camera sends a photo every second. It appears in the farmer's Plant Monitoring." },
         ].map((step) => (
           <div key={step.n} className="flex gap-3">
             <div className="w-8 h-8 rounded-full bg-[#7cb342]/15 text-[#0a9f78] text-sm font-bold flex items-center justify-center shrink-0">
@@ -854,196 +847,90 @@ function CameraSetup({
 
       <div className={card}>
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h3 className="font-semibold">Farmer cameras</h3>
-          <span className="text-xs text-slate-500">
-            {connected} of {clients.length} connected
-          </span>
+          <h3 className="font-semibold">ESP32-CAM</h3>
+          <span className="text-xs text-slate-500">Enabled for Bill&apos;s system only</span>
         </div>
 
         {loading ? (
-          <Empty icon={<Smartphone className="w-6 h-6" />} text="Loading farmers..." />
-        ) : clients.length === 0 ? (
+          <Empty icon={<Video className="w-6 h-6" />} text="Loading farmers..." />
+        ) : cams.length === 0 ? (
           <Empty
             icon={<Users className="w-6 h-6" />}
-            text="Create a farmer account first"
+            text="Bill's account (HS-4FBDF4) was not found"
             action={
               <button onClick={goCreate} className={primaryBtn + " h-9 text-xs"}>
-                <Plus className="w-4 h-4" /> Create account
+                <Plus className="w-4 h-4" /> Farmer accounts
               </button>
             }
           />
         ) : (
           <ul className="divide-y divide-slate-100">
-            {clients.map((c) => (
-              <CameraRow key={c.id} client={c} onSaved={onSaved} onTest={(host) => setPreview({ name: c.name, host })} />
+            {cams.map((c) => (
+              <CameraRow key={c.id} client={c} />
             ))}
           </ul>
         )}
       </div>
-
-      {preview && (
-        <Modal
-          title={`Camera test: ${preview.name}`}
-          subtitle={`ESP32-CAM at ${preview.host}`}
-          onClose={() => setPreview(null)}
-        >
-          <CameraPreview host={preview.host} />
-        </Modal>
-      )}
     </div>
   );
 }
 
-const LINK_ERROR = "Enter the ESP32-CAM https link, e.g. https://name.trycloudflare.com";
+function CameraRow({ client }: { client: Client }) {
+  const [copied, setCopied] = useState("");
+  const [preview, setPreview] = useState(0);
 
-function CameraRow({
-  client,
-  onSaved,
-  onTest,
-}: {
-  client: Client;
-  onSaved: (farmer: Client) => void;
-  onTest: (host: string) => void;
-}) {
-  const [host, setHost] = useState(client.cameraHost ?? "");
-  const [msg, setMsg] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const dirty = host.trim() !== (client.cameraHost ?? "");
-
-  async function save(nextHost = host.trim()) {
-    if (nextHost && !isCameraUrl(nextHost)) return setMsg({ kind: "error", text: LINK_ERROR });
-    setBusy(true);
-    setMsg(null);
+  async function copy(label: string, text: string) {
     try {
-      const res = await fetch("/api/admin/farmers/camera", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: client.id, host: nextHost }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Could not save.");
-      onSaved(data.farmer);
-      if (!nextHost) setHost("");
-      setMsg({ kind: "ok", text: nextHost ? "Saved" : "Removed" });
-    } catch (err) {
-      setMsg({ kind: "error", text: err instanceof Error ? err.message : "Could not save." });
-    } finally {
-      setBusy(false);
+      await navigator.clipboard.writeText(text);
+      setCopied(label);
+      setTimeout(() => setCopied(""), 1500);
+    } catch {
+      // clipboard not available
     }
   }
 
+  const field = (label: string, value: string) => (
+    <div className="min-w-0">
+      <div className="text-[11px] font-semibold text-slate-500 mb-1">{label}</div>
+      <button
+        onClick={() => copy(label, value)}
+        className="w-full h-10 px-3 rounded-lg border border-slate-200 bg-slate-50 font-mono text-sm text-slate-900 text-left truncate hover:border-[#7cb342]"
+        title="Click to copy"
+      >
+        {copied === label ? "Copied!" : value}
+      </button>
+    </div>
+  );
+
   return (
-    <li className="px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-3">
-      <div className="flex items-center gap-3 min-w-0 lg:w-64">
+    <li className="px-5 py-4 flex flex-col gap-4">
+      <div className="flex items-center gap-3">
         <Avatar name={client.name} />
         <div className="min-w-0">
           <div className="text-sm font-medium truncate">{client.name}</div>
-          <div className="text-xs text-slate-500 truncate">
-            {client.systemId}
-            {client.farm ? ` · ${client.farm}` : ""}
-          </div>
+          <div className="text-xs text-slate-500 truncate">{client.farm || client.email}</div>
         </div>
+        <button onClick={() => setPreview(Date.now())} className={ghostBtn + " h-9 ml-auto"}>
+          <Video className="w-3.5 h-3.5" /> Latest photo
+        </button>
       </div>
-
-      <div className="flex items-end gap-2 lg:flex-1">
-        <label className="flex-1 min-w-0">
-          <span className="flex items-center justify-between mb-1">
-            <span className="text-[11px] font-semibold text-slate-500">ESP32-CAM link</span>
-            <span
-              className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
-                client.cameraHost ? "text-emerald-600" : "text-slate-400"
-              }`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${client.cameraHost ? "bg-emerald-500" : "bg-slate-300"}`} />
-              {client.cameraHost ? "Assigned" : "Not set"}
-            </span>
-          </span>
-          <input
-            className="block w-full h-10 px-3 rounded-lg border border-slate-200 bg-white font-mono text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-[#7cb342] focus:ring-4 focus:ring-[#7cb342]/15"
-            placeholder="https://name.trycloudflare.com"
-            inputMode="url"
-            value={host}
-            onChange={(e) => setHost(e.target.value)}
+      <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
+        {field("System ID", client.systemId)}
+        {field("Camera key", client.cameraKey ?? "")}
+      </div>
+      {preview > 0 && (
+        <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900 flex items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={`/api/camera-frame?systemId=${encodeURIComponent(client.systemId)}&t=${preview}`}
+            alt="Latest ESP32-CAM photo"
+            className="absolute inset-0 w-full h-full object-contain"
+            onError={(e) => (e.currentTarget.style.display = "none")}
           />
-        </label>
-      </div>
-
-      <div className="flex items-center gap-2 lg:justify-end lg:self-end">
-        {msg && (
-          <span className={`text-xs mr-1 ${msg.kind === "ok" ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</span>
-        )}
-        <button
-          onClick={() => (isCameraUrl(host.trim()) ? onTest(host.trim()) : setMsg({ kind: "error", text: LINK_ERROR }))}
-          className={ghostBtn + " h-10"}
-        >
-          <Video className="w-3.5 h-3.5" /> Test
-        </button>
-        <button onClick={() => save()} disabled={busy || !dirty} className={primaryBtn + " h-10"}>
-          {busy ? "Saving..." : "Save"}
-        </button>
-        {client.cameraHost && (
-          <button
-            onClick={() => save("")}
-            disabled={busy}
-            className={ghostBtn + " h-10 text-red-600 hover:bg-red-50"}
-            title="Remove camera"
-            aria-label={`Remove camera for ${client.name}`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
+          <span className="text-sm text-slate-400">No photo received yet. Power on the ESP32-CAM.</span>
+        </div>
+      )}
     </li>
-  );
-}
-
-function CameraPreview({ host }: { host: string }) {
-  const [state, setState] = useState<"loading" | "live" | "error">("loading");
-  const [src] = useState(
-    () => cameraStreamUrl(host),
-  );
-
-  return (
-    <div className="p-6">
-      <div className="relative aspect-video rounded-xl overflow-hidden bg-slate-900">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={src}
-          alt="ESP32-CAM preview"
-          crossOrigin="anonymous"
-          className={`absolute inset-0 w-full h-full object-contain ${state === "live" ? "" : "opacity-0"}`}
-          onLoad={() => setState("live")}
-          onError={() => setState("error")}
-        />
-        {state !== "live" && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6 text-slate-300">
-            {state === "loading" ? (
-              <>
-                <span className="w-7 h-7 rounded-full border-2 border-[#7cb342] border-t-transparent animate-spin" />
-                <span className="text-sm">Connecting to ESP32-CAM...</span>
-              </>
-            ) : (
-              <span className="text-sm">
-                Could not connect. Check the link, that the ESP32-CAM is powered on, and that the tunnel is still running.
-              </span>
-            )}
-          </div>
-        )}
-        {state === "live" && (
-          <span className="absolute top-3 right-3 bg-red-600/90 text-[#1f3324] text-[10px] font-bold px-2 py-0.5 rounded">LIVE</span>
-        )}
-      </div>
-      <p className="mt-3 text-xs text-slate-500">
-        {state === "live" ? (
-          <span className="inline-flex items-center gap-1.5 text-emerald-700">
-            <CheckCircle2 className="w-4 h-4" /> Connected. Close this and press Save to assign it.
-          </span>
-        ) : (
-          "The ESP32-CAM allows one viewer at a time. Close its own web page and other tabs using it."
-        )}
-      </p>
-    </div>
   );
 }
 

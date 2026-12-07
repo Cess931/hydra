@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import path from "path";
 import { SNAPSHOT_BUCKET, db } from "./supabase";
+import { cameraAllowed, cameraKey } from "./camera-key";
 
 export type Farmer = {
   id: string;
@@ -18,14 +19,18 @@ export type Farmer = {
   cameraPort?: number;
 };
 
-export type PublicFarmer = Omit<Farmer, "token"> & { qr: string };
+export type PublicFarmer = Omit<Farmer, "token"> & { qr: string; cameraKey?: string };
 
 export const QR_PREFIX = "HYDRA1:";
 
 /** What the admin sees: includes the QR text */
 export function toAdminView(f: Farmer): PublicFarmer {
   const { token, ...rest } = f;
-  return { ...rest, qr: QR_PREFIX + token };
+  return {
+    ...rest,
+    qr: QR_PREFIX + token,
+    ...(cameraAllowed(f.systemId) ? { cameraKey: cameraKey(token) } : {}),
+  };
 }
 
 const newToken = () => randomBytes(24).toString("base64url");
