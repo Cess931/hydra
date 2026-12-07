@@ -8,6 +8,8 @@
 //   cal7  -> probe in pH 7 buffer, saves current voltage as pH 7
 //   cal4  -> probe in pH 4 buffer, saves slope from pH 7 and pH 4 points
 //   cal10 -> probe in pH 10 buffer, same as cal4 but with pH 10
+//   tref 24.8 -> water temp from a trusted thermometer; saves the offset
+//   toff 0    -> set the temperature offset directly (e.g. toff -0.3)
 //   show  -> print calibration
 //   reset -> back to defaults
 //
@@ -38,6 +40,9 @@ const float DEFAULT_SLOPE  = -5.70f;  // pH change per volt
 Preferences prefs;
 float ph7Voltage = DEFAULT_PH7_V;
 float phSlope    = DEFAULT_SLOPE;
+float tempOffset = 0.0f;   // added to every DS18B20 reading
+float lastTemp   = NAN;    // smoothed value
+float rawTemp    = NAN;    // last raw median
 
 OneWire oneWire(TEMP_PIN);
 DallasTemperature tempSensor(&oneWire);
@@ -63,10 +68,31 @@ void loadCalibration() {
   prefs.begin("hydra", false);
   ph7Voltage = prefs.getFloat("ph7v", DEFAULT_PH7_V);
   phSlope    = prefs.getFloat("slope", DEFAULT_SLOPE);
+  tempOffset = prefs.getFloat("toff", 0.0f);
+}
+
+// DS18B20 at 12-bit (0.0625 C steps): median of 3 reads, drop glitches, light smoothing
+bool readTemp(float& out) {
+  float r[3];
+  int n = 0;
+  for (int i = 0; i < 3; i++) {
+    tempSensor.requestTemperatures();
+    float t = tempSensor.getTempCByIndex(0);
+    if (t > -50 && t < 85 && t != 85.0f) r[n++] = t;  // -127 = not connected, 85 = power-on glitch
+  }
+  if (!n) return false;
+  for (int i = 1; i < n; i++)
+    for (int j = i; j > 0 && r[j - 1] > r[j]; j--) { float x = r[j]; r[j] = r[j - 1]; r[j - 1] = x; }
+  rawTemp = r[n / 2];
+  float t = rawTemp + tempOffset;
+  if (isnan(lastTemp) || fabs(t - lastTemp) > 3.0f) lastTemp = t;  // first reading or real jump
+  else lastTemp = lastTemp * 0.6f + t * 0.4f;
+  out = lastTemp;
+  return true;
 }
 
 void showCalibration() {
-  Serial.printf("Calibration: pH7 = %.3f V, slope = %.3f pH/V\n", ph7Voltage, phSlope);
+  Serial.printf("Calibration: pH7 = %.3f V, slope = %.3f pH/V, temp offset = %+.2f C\n", ph7Voltage, phSlope, tempOffset);
 }
 
 void handleSerial() {
@@ -74,6 +100,18 @@ void handleSerial() {
   String cmd = Serial.readStringUntil('\n');
   cmd.trim();
   cmd.toLowerCase();
+  if (cmd.startsWith("tref ") || cmd.startsWith("toff ")) {
+    float x = cmd.substring(5).toFloat();
+    if (cmd.startsWith("tref ")) {
+      if (isnan(rawTemp)) { Serial.println("No temperature reading yet"); return; }
+      tempOffset = x - rawTemp;
+    } else tempOffset = x;
+    if (fabs(tempOffset) > 5) { Serial.println("Offset over 5 C - check the sensor instead"); tempOffset = 0; }
+    prefs.putFloat("toff", tempOffset);
+    lastTemp = NAN;
+    showCalibration();
+    return;
+  }
   float v = readPhVoltage();
   if (cmd == "cal7") {
     ph7Voltage = v;
@@ -88,10 +126,11 @@ void handleSerial() {
   } else if (cmd == "reset") {
     ph7Voltage = DEFAULT_PH7_V;
     phSlope = DEFAULT_SLOPE;
+    tempOffset = 0;
     prefs.clear();
     Serial.println("Calibration reset");
   } else if (cmd != "show") {
-    Serial.println("Commands: cal7, cal4, cal10, show, reset");
+    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, show, reset");
     return;
   }
   showCalibration();
@@ -118,6 +157,7 @@ void setup() {
   loadCalibration();
   showCalibration();
   tempSensor.begin();
+  tempSensor.setResolution(12);
   tempCount = tempSensor.getDeviceCount();
   Serial.printf("DS18B20 found: %d%s\n", tempCount, tempCount ? "" : "  (check DAT->D4, VCC->3V3, GND)");
   connectWifi();
@@ -134,21 +174,20 @@ void loop() {
   float ph = toPh(v);
   bool phOk = v > 0.05f && v < 3.05f;  // 0 = wire loose, 3.1 = input over range
 
-  if (!tempCount) { tempSensor.begin(); tempCount = tempSensor.getDeviceCount(); }  // hot-plug retry
-  tempSensor.requestTemperatures();
-  float t = tempSensor.getTempCByIndex(0);
-  bool tempOk = t > -50 && t < 85 && t != 85.0f;  // -127 = not connected
+  if (!tempCount) { tempSensor.begin(); tempSensor.setResolution(12); tempCount = tempSensor.getDeviceCount(); }  // hot-plug retry
+  float t = NAN;
+  bool tempOk = readTemp(t);
   if (!tempOk) tempCount = 0;
 
   Serial.printf("V=%.3f  pH=%.2f%s  temp=%s\n", v, ph, phOk ? "" : " (check pH wiring)",
-                tempOk ? String(t, 1).c_str() : "no sensor");
+                tempOk ? String(t, 2).c_str() : "no sensor");
 
   connectWifi();
   if (WiFi.status() != WL_CONNECTED) return;
 
   String body = "{\"phVoltage\":" + String(v, 3);
   if (phOk) body += ",\"ph\":" + String(ph, 2);
-  if (tempOk) body += ",\"temp\":" + String(t, 1);
+  if (tempOk) body += ",\"temp\":" + String(t, 2);
   body += "}";
   if (!phOk && !tempOk) return;
 
