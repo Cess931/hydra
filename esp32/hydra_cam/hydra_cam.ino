@@ -58,10 +58,10 @@ bool startCamera() {
   c.pin_xclk = XCLK_GPIO_NUM; c.pin_pclk = PCLK_GPIO_NUM; c.pin_vsync = VSYNC_GPIO_NUM;
   c.pin_href = HREF_GPIO_NUM; c.pin_sccb_sda = SIOD_GPIO_NUM; c.pin_sccb_scl = SIOC_GPIO_NUM;
   c.pin_pwdn = PWDN_GPIO_NUM; c.pin_reset = RESET_GPIO_NUM;
-  c.xclk_freq_hz = 20000000;
+  c.xclk_freq_hz = 5000000;     // 5 MHz: fewest stripes on this board
   c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_VGA;  // 640x480
-  c.jpeg_quality = 12;           // 10-12 = clear (lower = better quality)
+  c.frame_size = FRAMESIZE_XGA;  // 1024x768: sharpest size that stays stable
+  c.jpeg_quality = 10;           // lower = better quality
   c.fb_count = 2;
   c.grab_mode = CAMERA_GRAB_LATEST;
   c.fb_location = CAMERA_FB_IN_PSRAM;
