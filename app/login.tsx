@@ -1715,12 +1715,15 @@ function NavItem({
   return (
     <button
       onClick={onClick}
-      className={`relative flex flex-col items-center gap-1 transition lg:w-full lg:flex-row lg:gap-3 lg:px-3 lg:h-11 lg:rounded-xl ${
+      className={`relative flex flex-col items-center gap-1 transition lg:w-full lg:flex-row lg:gap-3 lg:pl-5 lg:pr-3 lg:h-11 lg:rounded-xl ${
         active
-          ? "text-[#a8d46f] lg:bg-linear-to-r lg:from-[#7cb342]/30 lg:to-transparent lg:shadow-[inset_3px_0_0_#a8d46f]"
+          ? "text-[#a8d46f] lg:text-white lg:bg-white/10"
           : "text-[#c9d6b5]/80 hover:text-white lg:hover:bg-white/5"
       }`}
     >
+      {active && (
+        <span className="hidden lg:block absolute left-1.5 top-2 bottom-2 w-1 rounded-full bg-[#a8d46f]" />
+      )}
       <div className="relative">
         {icon}
         {badge && (
