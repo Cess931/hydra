@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Camera, Download, X } from "lucide-react";
+import { createPortal } from "react-dom";
 
 type Snapshot = {
   id: string;
@@ -80,11 +81,11 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
       )}
 
       {/* Snapshot viewer */}
-      {open && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4" onClick={() => setOpen(null)}>
+      {open && createPortal(
+        <div className="fixed inset-0 z-200 flex items-center justify-center p-4" onClick={() => setOpen(null)}>
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
           <div
-            className="relative w-full max-w-3xl rounded-2xl overflow-hidden bg-[#f6f4ec] border border-[#a3c585]/25 shadow-2xl"
+            className="relative w-full max-w-3xl max-h-[92vh] flex flex-col rounded-2xl overflow-hidden bg-[#f6f4ec] border border-[#a3c585]/25 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-stone-200">
@@ -99,10 +100,10 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
             <img
               src={showOverlay ? open.overlay : open.image}
               alt="Plant snapshot"
-              className="w-full max-h-[60vh] object-contain bg-black"
+              className="w-full min-h-0 flex-1 max-h-[65vh] object-contain bg-black"
             />
             <div className="px-4 py-3 flex flex-wrap items-center gap-3 justify-between">
-              <div className="flex gap-4 text-xs text-stone-800/80">
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-800/80">
                 <span>
                   Health <b className={healthColor(open.analysis.health)}>{open.analysis.health}</b>
                 </span>
@@ -136,7 +137,8 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
               </div>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

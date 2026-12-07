@@ -124,7 +124,7 @@ export default function PlantInsights({
                 { label: "Yellowing", value: result.yellowPct, dot: "bg-yellow-300" },
                 { label: "Dried", value: result.brownPct, dot: "bg-red-400" },
               ].map((b) => (
-                <div key={b.label} className="p-2.5 rounded-xl bg-black/20 border border-stone-200">
+                <div key={b.label} className="p-2.5 rounded-xl bg-white border border-stone-200 shadow-sm">
                   <div className="flex items-center gap-1.5 text-[10px] text-stone-600/70">
                     <span className={`w-2 h-2 rounded-full ${b.dot}`} />
                     {b.label}
@@ -139,7 +139,7 @@ export default function PlantInsights({
           <div className="space-y-2">
             <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">What your plant needs</div>
             {needs.map((n) => (
-              <div key={n.id} className="flex gap-3 p-3 rounded-xl bg-black/20 border border-stone-200">
+              <div key={n.id} className="flex gap-3 p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
                 <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${SEVERITY[n.severity].cls}`}>
                   {NEED_ICON[n.id]}
                 </div>

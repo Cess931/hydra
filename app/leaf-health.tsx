@@ -317,7 +317,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
                   { label: "Drying (yellow)", value: result.yellowPct, dot: "bg-yellow-300" },
                   { label: "Dried (brown)", value: result.brownPct, dot: "bg-red-400" },
                 ].map((b) => (
-                  <div key={b.label} className="p-2 rounded-lg bg-black/20 border border-stone-200">
+                  <div key={b.label} className="p-2 rounded-lg bg-white border border-stone-200 shadow-sm">
                     <div className="flex items-center gap-1.5 text-[10px] text-stone-600/70">
                       <span className={`w-2 h-2 rounded-full ${b.dot}`} />
                       {b.label}

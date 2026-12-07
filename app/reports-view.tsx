@@ -282,7 +282,7 @@ export default function ReportsView({
           {report && (report.best || report.worst) && (
             <div className="mt-3 grid grid-cols-2 gap-2 text-[11px]">
               {report.best && (
-                <div className="p-2 rounded-lg bg-black/20 border border-stone-200">
+                <div className="p-2 rounded-lg bg-white border border-stone-200 shadow-sm">
                   <div className="text-stone-600/60">Best reading</div>
                   <div className="text-[#1f3324] font-semibold">
                     Health {report.best.health} · {fmtFull(report.best.t)}
@@ -290,7 +290,7 @@ export default function ReportsView({
                 </div>
               )}
               {report.worst && (
-                <div className="p-2 rounded-lg bg-black/20 border border-stone-200">
+                <div className="p-2 rounded-lg bg-white border border-stone-200 shadow-sm">
                   <div className="text-stone-600/60">Worst reading</div>
                   <div className="text-[#1f3324] font-semibold">
                     Health {report.worst.health} · {fmtFull(report.worst.t)}
@@ -313,7 +313,7 @@ export default function ReportsView({
             ].map((m) => {
               const st = sensorStatus(m.key, m.value);
               return (
-                <div key={m.key} className="p-3 rounded-xl bg-black/20 border border-stone-200">
+                <div key={m.key} className="p-3 rounded-xl bg-white border border-stone-200 shadow-sm">
                   <div className="flex items-center gap-1.5 text-[11px] text-stone-600/70">
                     <span className="text-[#6b9a3d]">{m.icon}</span>
                     {m.label}
