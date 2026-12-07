@@ -28,6 +28,8 @@ const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 // Backup network, tried when the first one is not in range (leave as-is to skip)
 const char* WIFI2_SSID     = "YOUR_WIFI2_NAME";
 const char* WIFI2_PASSWORD = "YOUR_WIFI2_PASSWORD";
+// true = only ever join WIFI_SSID (no backup, no setup page); keeps retrying until it appears
+const bool ONLY_FIRST_NETWORK = false;
 const char* CAMERA_KEY    = "PASTE_CAMERA_KEY_HERE";   // leave as-is to skip website upload
 
 const char* SYSTEM_ID = "HS-4FBDF4";                    // Bill's system
@@ -254,6 +256,7 @@ void setup() {
   const char* nets[][2] = {{WIFI_SSID, WIFI_PASSWORD}, {WIFI2_SSID, WIFI2_PASSWORD}};
   for (auto& n : nets) {
     if (ok || !strncmp(n[0], "YOUR_WIFI", 9)) continue;
+    if (ONLY_FIRST_NETWORK && n[0] != WIFI_SSID) continue;
     bool seen = false;
     for (int i = 0; i < found; i++) seen |= WiFi.SSID(i) == n[0];
     if (!seen) { Serial.printf("%s not in range\n", n[0]); continue; }
@@ -262,6 +265,11 @@ void setup() {
     for (int i = 0; i < 30 && WiFi.status() != WL_CONNECTED; i++) { delay(500); Serial.print("."); }
     ok = WiFi.status() == WL_CONNECTED;
     Serial.println(ok ? " connected" : " failed (wrong password?)");
+  }
+  if (!ok && ONLY_FIRST_NETWORK) {
+    Serial.printf("Waiting for %s (only network allowed). Retrying in 15 s...\n", WIFI_SSID);
+    delay(15000);
+    ESP.restart();
   }
   if (!ok) {
     WiFiManager wm;
