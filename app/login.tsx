@@ -339,7 +339,7 @@ export default function App({
         <nav className="fixed bottom-0 max-w-md w-full bg-[#1f3324] backdrop-blur-xl border-t border-[#2c4a33] px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:border-r lg:border-[#2c4a33] lg:bg-[#1f3324]">
           {/* Brand */}
           <div className="hidden lg:flex items-center gap-2.5 px-2 pb-5 mb-3 border-b border-white/10">
-            <HydroLogo size={30} />
+            <HydroLogo size={48} />
             <div className="leading-tight">
               <div className="text-lg font-bold tracking-tight text-white">
                 Hydro<span className="text-[#a8d46f]">Sense</span>
