@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Loader2, Video } from "lucide-react";
+import { Video } from "lucide-react";
 import PlantInsights from "./plant-insights";
-import { analyzeLeaves, healthScore } from "./lib/leaf-analysis";
 
 type Status = "loading" | "unassigned" | "idle" | "connecting" | "live" | "error";
 export type SavedSnapshot = {
@@ -24,31 +23,16 @@ export type SavedSnapshot = {
 };
 export type SavedReading = { t: number; health: number; exactDryness: number };
 
-const SNAPSHOT_EVERY_S = 60;
-
-/** Scale an image element into a small JPEG data URL */
-function toJpeg(img: HTMLImageElement, maxSide: number) {
-  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.naturalWidth * scale);
-  c.height = Math.round(img.naturalHeight * scale);
-  c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.8);
-}
 
 // Farmer view: uses only the ESP32-CAM the admin assigned to this system
-const POLL_MS = 1000;
+const POLL_MS = 300;
 const STALE_MS = 20000; // no new frame for 20s = camera offline
 
 export default function PlantCamera({ systemId }: { systemId?: string }) {
   const [status, setStatus] = useState<Status>("loading");
   const [size, setSize] = useState({ w: 16, h: 9 });
   const [streamUrl, setStreamUrl] = useState("");
-  const [flash, setFlash] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [countdown, setCountdown] = useState(SNAPSHOT_EVERY_S);
   const [readings, setReadings] = useState<SavedReading[]>([]);
-  const [saveError, setSaveError] = useState("");
   const imgRef = useRef<HTMLImageElement>(null);
 
   const getFrame = useCallback(() => imgRef.current, []);
@@ -109,61 +93,6 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     const t = setTimeout(loadSaved, 0);
     return () => clearTimeout(t);
   }, [loadSaved]);
-
-  // Snapshot AI: take a picture, analyze it, save to this account
-  const snapshotAI = useCallback(async () => {
-    const img = imgRef.current;
-    if (!systemId || !img?.naturalWidth) return;
-    setSaving(true);
-    setSaveError("");
-    setFlash(true);
-    setTimeout(() => setFlash(false), 180);
-    try {
-      const r = analyzeLeaves(img, img.naturalWidth, img.naturalHeight);
-      const health = healthScore(r) ?? 0;
-      const res = await fetch("/api/plant-data", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemId,
-          image: toJpeg(img, 640),
-          overlay: r.overlay,
-          analysis: {
-            health,
-            dryness: r.dryness,
-            exactDryness: r.exactDryness,
-            greenPct: r.greenPct,
-            yellowPct: r.yellowPct,
-            brownPct: r.brownPct,
-            coverage: r.coverage,
-            level: r.level,
-          },
-        }),
-      });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not save snapshot.");
-      await loadSaved();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Could not save snapshot.");
-    } finally {
-      setSaving(false);
-      setCountdown(SNAPSHOT_EVERY_S);
-    }
-  }, [systemId, loadSaved]);
-
-  // Every minute while live
-  useEffect(() => {
-    if (status !== "live") return;
-    const timer = setInterval(() => {
-      setCountdown((c) => {
-        if (c <= 1) {
-          if (document.visibilityState === "visible") snapshotAI();
-          return SNAPSHOT_EVERY_S;
-        }
-        return c - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [status, snapshotAI]);
 
   // Keep the frame matched to the video shape (phone turned while streaming)
   useEffect(() => {
@@ -227,8 +156,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           </div>
         )}
 
-        {flash && <div className="absolute inset-0 bg-white pointer-events-none" />}
-
+        
         <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-stone-200 text-[10px] font-mono text-stone-600">
           CAM 01 · ESP32-CAM
         </div>
@@ -241,20 +169,9 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           <span className="bg-black/60 px-2 py-1 rounded backdrop-blur-sm">
             {live ? `${size.w}×${size.h}` : status === "error" ? "Offline" : "Waiting"}
           </span>
-          <button
-            onClick={snapshotAI}
-            disabled={!live || saving}
-            className="inline-flex items-center gap-1.5 bg-[#7cb342] text-[#22392a] font-bold px-3 py-1.5 rounded-lg text-xs hover:bg-[#8bc34a] disabled:opacity-60 disabled:cursor-not-allowed whitespace-nowrap"
-          >
-            {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Camera className="w-3.5 h-3.5" />}
-            {saving ? "Saving..." : live ? `Snapshot AI · ${countdown}s` : "Snapshot AI"}
-          </button>
         </div>
       </div>
 
-      {saveError && (
-        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-700 text-xs">{saveError}</div>
-      )}
 
       {/* Live plant analysis + this account's history */}
       {systemId && <PlantInsights live={live} getFrame={getFrame} readings={readings} />}

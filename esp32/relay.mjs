@@ -1,5 +1,5 @@
 // HydroSense camera relay: runs on a computer on the same Wi-Fi as the ESP32-CAM.
-// Grabs a photo from the camera every second and sends it to the website.
+// Grabs a photo from the camera about 3 times a second and sends it to the website.
 //
 //   node esp32/relay.mjs <camera-key> [camera-ip]
 //
@@ -9,7 +9,7 @@ const KEY = process.argv[2] || process.env.CAMERA_KEY;
 const CAM = process.argv[3] || process.env.CAMERA_IP || "192.168.100.93";
 const SYSTEM_ID = process.env.SYSTEM_ID || "HS-4FBDF4";
 const SITE = process.env.SITE || "https://hydra-five-blue.vercel.app";
-const EVERY_MS = 1000;
+const EVERY_MS = Number(process.env.EVERY_MS || 300);
 
 if (!KEY) {
   console.error("Usage: node esp32/relay.mjs <camera-key> [camera-ip]");
