@@ -427,7 +427,7 @@ export default function App({
         </nav>
       </div>
 
-      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec }} name={currentUser.name} />
+      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec }} name={currentUser.name} onNavigate={(tab) => setActiveTab(tab)} />
 
       {profileOpen && (
         <ProfileModal

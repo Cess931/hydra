@@ -1,33 +1,34 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { X, ChevronRight, RefreshCw } from "lucide-react";
 
 type Readings = { pH: number; temp: number; ec: number };
-type Tip = { level: "good" | "warn"; text: string };
+export type HelperTarget = "home" | "analytics" | "cameras" | "alerts" | "reports";
+type Tip = { level: "good" | "warn"; text: string; go?: HelperTarget; action?: string };
 
 // Simple care rules for leafy greens (lettuce) in hydroponics
 function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
   const tips: Tip[] = [];
-  if (pH < 5.5) tips.push({ level: "warn", text: `pH is low (${pH}). Add a little pH Up to reach 5.5–6.5.` });
-  else if (pH > 6.5) tips.push({ level: "warn", text: `pH is high (${pH}). Add a little pH Down to reach 5.5–6.5.` });
-  else tips.push({ level: "good", text: `pH ${pH} is just right for your plants.` });
+  if (pH < 5.5) tips.push({ level: "warn", text: `pH is low (${pH}). Add a little pH Up to reach 5.5–6.5.`, go: "home", action: "Check water" });
+  else if (pH > 6.5) tips.push({ level: "warn", text: `pH is high (${pH}). Add a little pH Down to reach 5.5–6.5.`, go: "home", action: "Check water" });
+  else tips.push({ level: "good", text: `pH ${pH} is just right for your plants.`, go: "home", action: "View pH" });
 
-  if (temp < 18) tips.push({ level: "warn", text: `Water is cold (${temp}°C). Roots grow slowly below 18°C.` });
-  else if (temp > 26) tips.push({ level: "warn", text: `Water is warm (${temp}°C). Shade the tank or add aeration.` });
-  else tips.push({ level: "good", text: `Water temperature ${temp}°C is comfortable.` });
+  if (temp < 18) tips.push({ level: "warn", text: `Water is cold (${temp}°C). Roots grow slowly below 18°C.`, go: "home", action: "Check water" });
+  else if (temp > 26) tips.push({ level: "warn", text: `Water is warm (${temp}°C). Shade the tank or add aeration.`, go: "home", action: "Check water" });
+  else tips.push({ level: "good", text: `Water temperature ${temp}°C is comfortable.`, go: "home", action: "View temperature" });
 
-  if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.` });
-  else if (ec > 2.0) tips.push({ level: "warn", text: `Nutrients are strong (EC ${ec}). Top up with plain water.` });
-  else tips.push({ level: "good", text: `Nutrient level (EC ${ec} mS/cm) looks good.` });
+  if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.`, go: "home", action: "Check nutrients" });
+  else if (ec > 2.0) tips.push({ level: "warn", text: `Nutrients are strong (EC ${ec}). Top up with plain water.`, go: "home", action: "Check nutrients" });
+  else tips.push({ level: "good", text: `Nutrient level (EC ${ec} mS/cm) looks good.`, go: "analytics", action: "See trends" });
 
   const warnings = tips.filter((t) => t.level === "warn").length;
   tips.unshift(
     warnings
-      ? { level: "warn", text: `Hi ${name}! ${warnings} thing${warnings > 1 ? "s" : ""} need${warnings > 1 ? "" : "s"} your attention.` }
-      : { level: "good", text: `Hi ${name}! Everything looks healthy today.` },
+      ? { level: "warn", text: `Hi ${name}! ${warnings} thing${warnings > 1 ? "s" : ""} need${warnings > 1 ? "" : "s"} your attention.`, go: "alerts", action: "Open alerts" }
+      : { level: "good", text: `Hi ${name}! Everything looks healthy today.`, go: "reports", action: "Open reports" },
   );
-  tips.push({ level: "good", text: "Plant Monitoring checks your leaves every 10 seconds." });
+  tips.push({ level: "good", text: "Plant Monitoring checks your leaves every 10 seconds.", go: "cameras", action: "Open camera" });
   return tips;
 }
 
@@ -57,12 +58,26 @@ function Robot({ size = 64 }: { size?: number }) {
   );
 }
 
-export default function RobotHelper({ readings, name }: { readings: Readings; name: string }) {
+export default function RobotHelper({
+  readings,
+  name,
+  onNavigate,
+}: {
+  readings: Readings;
+  name: string;
+  onNavigate?: (tab: HelperTarget) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [hidden, setHidden] = useState(false);
   const tips = useMemo(() => tipsFor(readings, name.split(" ")[0] || name), [readings, name]);
   const tip = tips[index % tips.length];
+
+  function go(t: Tip) {
+    if (!t.go || !onNavigate) return;
+    onNavigate(t.go);
+    setOpen(false);
+  }
 
   // Rotate the bubble message
   useEffect(() => {
@@ -88,25 +103,43 @@ export default function RobotHelper({ readings, name }: { readings: Readings; na
           </div>
           <ul className="p-3 space-y-2 max-h-80 overflow-y-auto">
             {tips.map((t, i) => (
-              <li
-                key={i}
-                className={`text-sm px-3 py-2 rounded-xl border ${
-                  t.level === "warn"
-                    ? "bg-amber-50 border-amber-200 text-amber-800"
-                    : "bg-[#7cb342]/10 border-[#7cb342]/25 text-[#2c4a33]"
-                }`}
-              >
-                {t.text}
+              <li key={i}>
+                <button
+                  onClick={() => go(t)}
+                  disabled={!t.go}
+                  className={`group w-full text-left text-sm px-3 py-2 rounded-xl border transition hover:shadow-sm ${
+                    t.level === "warn"
+                      ? "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                      : "bg-[#7cb342]/10 border-[#7cb342]/25 text-[#2c4a33] hover:bg-[#7cb342]/20"
+                  }`}
+                >
+                  <span className="block">{t.text}</span>
+                  {t.action && (
+                    <span className="mt-1 inline-flex items-center gap-0.5 text-xs font-semibold opacity-80 group-hover:opacity-100">
+                      {t.action} <ChevronRight className="w-3 h-3" />
+                    </span>
+                  )}
+                </button>
               </li>
             ))}
           </ul>
+          <div className="flex items-center justify-between px-4 py-2 border-t border-stone-200 text-xs text-stone-500">
+            <span>Live from your sensors</span>
+            <button
+              onClick={() => setIndex((i) => i + 1)}
+              className="inline-flex items-center gap-1 font-medium text-[#4f7f25] hover:underline"
+            >
+              <RefreshCw className="w-3 h-3" /> Next tip
+            </button>
+          </div>
         </div>
       )}
 
       <div className="flex items-end gap-2">
         {!open && !hidden && (
           <button
-            onClick={() => setOpen(true)}
+            onClick={() => (tip.go ? go(tip) : setOpen(true))}
+            title={tip.action ? `${tip.action} →` : undefined}
             className={`hidden sm:block max-w-64 text-left text-sm font-medium px-4 py-2.5 rounded-full bg-white shadow-lg border-2 transition ${
               tip.level === "warn" ? "border-amber-400 text-amber-800" : "border-[#7cb342] text-[#1f3324]"
             }`}
