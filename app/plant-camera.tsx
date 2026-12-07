@@ -42,38 +42,48 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     if (!systemId) return;
     let stopped = false;
     let lastUrl = "";
-    let timer: ReturnType<typeof setTimeout>;
+    let newest = 0; // frame time of the picture on screen
+    let inFlight = 0;
+    let lastOk = Date.now();
+
+    // Ask for a new picture every POLL_MS, a few requests at once, and only show newer frames
     const tick = async () => {
+      if (inFlight >= 3 || document.visibilityState !== "visible") return;
+      inFlight++;
       try {
         const res = await fetch(`/api/camera-frame?systemId=${encodeURIComponent(systemId)}&t=${Date.now()}`, {
           cache: "no-store",
         });
         if (stopped) return;
         if (res.status === 404) {
-          setStatus((s) => (s === "loading" ? "unassigned" : s === "live" ? "error" : s));
-        } else if (res.ok) {
-          const t = Number(res.headers.get("X-Frame-Time") || 0);
-          if (t && Date.now() - t > STALE_MS) {
-            setStatus("error");
-          } else {
-            const url = URL.createObjectURL(await res.blob());
-            if (stopped) return URL.revokeObjectURL(url);
-            setStreamUrl(url);
-            if (lastUrl) setTimeout(((u) => () => URL.revokeObjectURL(u))(lastUrl), 3000);
-            lastUrl = url;
-          }
-        } else {
-          setStatus("error");
+          setStatus((s) => (s === "loading" ? "unassigned" : s));
+          return;
         }
+        if (!res.ok) return;
+        const t = Number(res.headers.get("X-Frame-Time") || Date.now());
+        if (Date.now() - t > STALE_MS) {
+          setStatus("error");
+          return;
+        }
+        if (t <= newest) return;
+        newest = t;
+        lastOk = Date.now();
+        const url = URL.createObjectURL(await res.blob());
+        if (stopped) return URL.revokeObjectURL(url);
+        setStreamUrl(url);
+        if (lastUrl) setTimeout(((u) => () => URL.revokeObjectURL(u))(lastUrl), 3000);
+        lastUrl = url;
       } catch {
-        if (!stopped) setStatus("error");
+        if (!stopped && Date.now() - lastOk > STALE_MS) setStatus("error");
+      } finally {
+        inFlight--;
       }
-      if (!stopped) timer = setTimeout(tick, document.visibilityState === "visible" ? POLL_MS : 5000);
     };
     tick();
+    const timer = setInterval(tick, POLL_MS);
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      clearInterval(timer);
       if (lastUrl) URL.revokeObjectURL(lastUrl);
     };
   }, [systemId]);

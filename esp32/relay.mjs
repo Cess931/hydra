@@ -37,16 +37,20 @@ async function once() {
   if (sent === 1 || sent % 60 === 0) console.log(`${new Date().toLocaleTimeString()} sent ${sent} photos (${jpeg.length} bytes)`);
 }
 
-console.log(`Relaying ${CAM} -> ${SITE} for ${SYSTEM_ID}`);
-for (;;) {
-  const started = Date.now();
-  try {
-    await once();
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg !== lastError) console.error(`${new Date().toLocaleTimeString()} ${msg}`);
-    lastError = msg;
-    if (msg.includes("401") || msg.includes("403")) process.exit(1); // wrong key: stop
-  }
-  await new Promise((r) => setTimeout(r, Math.max(0, EVERY_MS - (Date.now() - started))));
-}
+// Keep a few uploads in flight so a slow upload doesn't hold up the next photo
+const IN_FLIGHT = Number(process.env.IN_FLIGHT || 3);
+let busy = 0;
+
+console.log(`Relaying ${CAM} -> ${SITE} for ${SYSTEM_ID} (every ${EVERY_MS} ms, ${IN_FLIGHT} in flight)`);
+setInterval(() => {
+  if (busy >= IN_FLIGHT) return;
+  busy++;
+  once()
+    .catch((err) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg !== lastError) console.error(`${new Date().toLocaleTimeString()} ${msg}`);
+      lastError = msg;
+      if (msg.includes("401") || msg.includes("403")) process.exit(1); // wrong key: stop
+    })
+    .finally(() => busy--);
+}, EVERY_MS);
