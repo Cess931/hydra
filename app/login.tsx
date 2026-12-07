@@ -42,6 +42,12 @@ import {
   Mail,
   Settings,
   FileText,
+  X,
+  Pencil,
+  Copy,
+  Check,
+  Cpu,
+  Calendar,
 } from "lucide-react";
 
 type DashboardTab = "home" | "analytics" | "cameras" | "alerts" | "reports" | "profile" | "settings";
@@ -214,7 +220,10 @@ export default function App({
   // Restore the signed-in user and the screen they were on after a reload
   const [saved] = useState(loadSession);
   const [currentUser, setCurrentUser] = useState<UserData | null>(saved?.user ?? null);
-  const [activeTab, setActiveTab] = useState<DashboardTab>(saved?.tab ?? "home");
+  const [activeTab, setActiveTab] = useState<DashboardTab>(
+    saved?.tab && saved.tab !== "profile" ? saved.tab : "home",
+  );
+  const [profileOpen, setProfileOpen] = useState(false);
   const [analyticsSubTab, setAnalyticsSubTab] = useState<AnalyticsSubTab>(
     saved?.subTab ?? "overview",
   );
@@ -353,9 +362,6 @@ export default function App({
 
           {activeTab === "settings" && <SettingsView user={currentUser} onLogout={handleLogout} />}
 
-          {activeTab === "profile" && (
-            <ProfileView user={currentUser} onLogout={handleLogout} />
-          )}
         </main>
         </div>
 
@@ -415,8 +421,8 @@ export default function App({
           <NavItem
             icon={<User className="w-5 h-5" />}
             label="Profile"
-            active={activeTab === "profile"}
-            onClick={() => setActiveTab("profile")}
+            active={profileOpen}
+            onClick={() => setProfileOpen(true)}
           />
           <div className="hidden lg:block">
             <NavItem
@@ -440,6 +446,11 @@ export default function App({
               <div className="mt-1 text-[11px] text-teal-200/50">Updated {lastUpdated}</div>
             </div>
             <div className="flex items-center gap-3 p-2 rounded-xl border border-white/5 bg-white/3">
+              <button
+                onClick={() => setProfileOpen(true)}
+                className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-lg hover:bg-white/5 transition"
+                title="Open profile"
+              >
               <div className="w-9 h-9 rounded-full bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-sm font-bold flex items-center justify-center shrink-0">
                 {currentUser.name.charAt(0).toUpperCase()}
               </div>
@@ -447,6 +458,7 @@ export default function App({
                 <div className="text-sm font-semibold text-white truncate">{currentUser.name}</div>
                 <div className="text-[11px] text-teal-200/50 truncate">{currentUser.systemId}</div>
               </div>
+              </button>
               <button
                 onClick={handleLogout}
                 className="p-2 rounded-lg text-teal-200/50 hover:text-red-300 hover:bg-red-500/10 transition"
@@ -459,6 +471,23 @@ export default function App({
           </div>
         </nav>
       </div>
+
+      {profileOpen && (
+        <ProfileModal
+          user={currentUser}
+          lastUpdated={lastUpdated}
+          onClose={() => setProfileOpen(false)}
+          onSave={(name) => setCurrentUser({ ...currentUser, name })}
+          onNavigate={(tab) => {
+            setActiveTab(tab);
+            setProfileOpen(false);
+          }}
+          onLogout={() => {
+            setProfileOpen(false);
+            handleLogout();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -1511,68 +1540,200 @@ function SettingToggle({
 }
 
 // ============================================================================
-// PROFILE & SETTINGS VIEW
+// PROFILE POP-UP MODAL
 // ============================================================================
-function ProfileView({
+function ProfileModal({
   user,
+  lastUpdated,
+  onClose,
+  onSave,
+  onNavigate,
   onLogout,
 }: {
   user: UserData;
+  lastUpdated: string;
+  onClose: () => void;
+  onSave: (name: string) => void;
+  onNavigate: (tab: DashboardTab) => void;
   onLogout: () => void;
 }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(user.name);
+  const [copied, setCopied] = useState(false);
+
+  // Close with the Escape key
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  function saveName() {
+    const trimmed = name.trim();
+    if (trimmed) onSave(trimmed);
+    else setName(user.name);
+    setEditing(false);
+  }
+
+  async function copyId() {
+    try {
+      await navigator.clipboard.writeText(user.systemId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // clipboard not available
+    }
+  }
+
+  const details: { icon: React.ReactNode; label: string; value: string }[] = [
+    { icon: <Mail className="w-4 h-4" />, label: "Email", value: user.email },
+    { icon: <ShieldCheck className="w-4 h-4" />, label: "Role", value: user.role },
+    { icon: <Cpu className="w-4 h-4" />, label: "Device", value: "HydroSense IoT Gateway" },
+    { icon: <Calendar className="w-4 h-4" />, label: "Last sync", value: lastUpdated },
+  ];
+
+  const links: { icon: React.ReactNode; label: string; desc: string; tab: DashboardTab }[] = [
+    { icon: <Settings className="w-4 h-4" />, label: "Settings", desc: "Preferences & IoT gateway", tab: "settings" },
+    { icon: <Bell className="w-4 h-4" />, label: "Alerts", desc: "Thresholds & notifications", tab: "alerts" },
+    { icon: <FileText className="w-4 h-4" />, label: "Reports", desc: "Download sensor reports", tab: "reports" },
+  ];
+
   return (
-    <div className="space-y-4 animate-fadeIn">
-      <div className="py-2">
-        <h2 className="text-lg font-bold text-white">User Profile</h2>
-      </div>
-
-      {/* User Card */}
-      <div className="p-5 rounded-2xl bg-linear-to-br from-[#003847] to-[#00222b] border border-[#00e5f0]/30 flex items-center gap-4 shadow-xl">
-        <div className="w-14 h-14 rounded-2xl bg-[#10DDA0]/20 border-2 border-[#10DDA0] flex items-center justify-center text-[#10DDA0] font-bold text-xl">
-          {user.name.charAt(0)}
-        </div>
-        <div>
-          <h3 className="text-base font-bold text-white">{user.name}</h3>
-          <p className="text-xs text-teal-200/80">{user.email}</p>
-          <div className="mt-1.5 inline-block text-[10px] bg-[#10DDA0]/20 text-[#10DDA0] px-2 py-0.5 rounded-full font-mono border border-[#10DDA0]/30">
-            {user.systemId}
-          </div>
-        </div>
-      </div>
-
-      {/* Settings Options */}
-      <div className="p-2 rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/20 space-y-1">
-        <div className="p-3 rounded-xl hover:bg-white/5 flex items-center justify-between text-xs text-slate-200 cursor-pointer">
-          <div className="flex items-center gap-3">
-            <Wifi className="w-4 h-4 text-[#20e5dc]" />
-            <span>IoT Gateway Settings</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-teal-300" />
-        </div>
-        <div className="p-3 rounded-xl hover:bg-white/5 flex items-center justify-between text-xs text-slate-200 cursor-pointer">
-          <div className="flex items-center gap-3">
-            <Bell className="w-4 h-4 text-[#20e5dc]" />
-            <span>Alert Thresholds & Push</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-teal-300" />
-        </div>
-        <div className="p-3 rounded-xl hover:bg-white/5 flex items-center justify-between text-xs text-slate-200 cursor-pointer">
-          <div className="flex items-center gap-3">
-            <ShieldCheck className="w-4 h-4 text-[#20e5dc]" />
-            <span>Security & API Keys</span>
-          </div>
-          <ChevronRight className="w-4 h-4 text-teal-300" />
-        </div>
-      </div>
-
-      {/* Logout Button */}
-      <button
-        onClick={onLogout}
-        className="w-full py-3.5 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-bold flex items-center justify-center gap-2 hover:bg-red-500/25 transition active:scale-[0.99]"
+    <div
+      className="fixed inset-0 z-100 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4 animate-fadeIn"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="User profile"
+    >
+      <div
+        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#001f28] border border-[#00e5f0]/25 shadow-2xl"
+        onClick={(e) => e.stopPropagation()}
       >
-        <LogOut className="w-4 h-4" />
-        <span>Log Out of HydroSense</span>
-      </button>
+        {/* Banner */}
+        <div className="relative h-24 bg-linear-to-r from-[#10DDA0]/30 via-[#20b8e5]/25 to-[#003847]">
+          <button
+            onClick={onClose}
+            className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/30 text-teal-100 hover:bg-black/50 transition"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Identity */}
+        <div className="px-6 -mt-10">
+          <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-[#10DDA0] to-[#20b8e5] text-[#00212b] text-3xl font-bold flex items-center justify-center border-4 border-[#001f28] shadow-lg">
+            {(name || user.name).charAt(0).toUpperCase()}
+          </div>
+
+          <div className="mt-3 flex items-center gap-2">
+            {editing ? (
+              <>
+                <input
+                  autoFocus
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveName();
+                    if (e.key === "Escape") {
+                      e.stopPropagation();
+                      setName(user.name);
+                      setEditing(false);
+                    }
+                  }}
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white/5 border border-[#20e5dc]/40 text-white text-base font-bold outline-none focus:border-[#10DDA0]"
+                />
+                <button
+                  onClick={saveName}
+                  className="p-2 rounded-lg bg-[#10DDA0]/20 text-[#10DDA0] hover:bg-[#10DDA0]/30 transition"
+                  aria-label="Save name"
+                >
+                  <Check className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                <h3 className="text-xl font-bold text-white truncate">{user.name}</h3>
+                <button
+                  onClick={() => setEditing(true)}
+                  className="p-1.5 rounded-lg text-teal-200/60 hover:text-[#10DDA0] hover:bg-white/5 transition"
+                  aria-label="Edit name"
+                  title="Edit name"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
+          </div>
+          <p className="text-xs text-teal-200/70">{user.email}</p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              onClick={copyId}
+              className="flex items-center gap-1.5 text-[11px] bg-[#10DDA0]/15 text-[#10DDA0] px-2.5 py-1 rounded-full font-mono border border-[#10DDA0]/30 hover:bg-[#10DDA0]/25 transition"
+              title="Copy System ID"
+            >
+              {user.systemId}
+              {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+            </button>
+            <span className="flex items-center gap-1.5 text-[11px] text-[#10DDA0] px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#10DDA0] animate-pulse" />
+              System online
+            </span>
+          </div>
+        </div>
+
+        {/* Account details */}
+        <div className="px-6 mt-5">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40 mb-2">Account details</div>
+          <div className="rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/15 divide-y divide-white/5">
+            {details.map((d) => (
+              <div key={d.label} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
+                <div className="flex items-center gap-2.5 text-teal-200/70">
+                  <span className="text-[#20e5dc]">{d.icon}</span>
+                  {d.label}
+                </div>
+                <span className="text-slate-100 truncate text-right">{d.value}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Quick links */}
+        <div className="px-6 mt-5">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-teal-200/40 mb-2">Quick links</div>
+          <div className="rounded-2xl bg-[#002a36]/70 border border-[#00e5f0]/15 p-1.5 space-y-0.5">
+            {links.map((l) => (
+              <button
+                key={l.label}
+                onClick={() => onNavigate(l.tab)}
+                className="w-full p-3 rounded-xl hover:bg-white/5 flex items-center justify-between text-left transition"
+              >
+                <div className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-[#20e5dc]/10 text-[#20e5dc] flex items-center justify-center">{l.icon}</span>
+                  <div>
+                    <div className="text-xs font-medium text-slate-100">{l.label}</div>
+                    <div className="text-[11px] text-teal-200/50">{l.desc}</div>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-teal-300" />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Logout */}
+        <div className="p-6">
+          <button
+            onClick={onLogout}
+            className="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-300 text-xs font-bold flex items-center justify-center gap-2 hover:bg-red-500/25 transition active:scale-[0.99]"
+          >
+            <LogOut className="w-4 h-4" />
+            Log Out of HydroSense
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
