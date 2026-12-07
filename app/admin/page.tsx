@@ -384,7 +384,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
 
       {/* Main */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-16 bg-stone-500/90 backdrop-blur border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between">
+        <header className="sticky top-0 z-20 h-16 bg-white backdrop-blur border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button className="lg:hidden text-slate-600" onClick={() => setMenuOpen(true)} aria-label="Open menu">
               <Menu className="w-5 h-5" />

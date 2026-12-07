@@ -608,7 +608,7 @@ function AuthScreen({
         sizes="100vw"
         className="object-cover"
       />
-      <div className="absolute inset-0 bg-stone-500/35" aria-hidden="true" />
+      <div className="absolute inset-0 bg-white" aria-hidden="true" />
 
       <div className="auth-content relative z-10 w-full max-w-105 flex flex-col items-center">
         {/* Brand */}
@@ -934,14 +934,14 @@ function HomeView({
       </div>
 
       {/* Water Quality: pH, Temperature, EC/TDS */}
-      <div className="p-4 rounded-2xl bg-stone-500/40 border border-[#a3c585]/20 backdrop-blur-md">
+      <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/20 backdrop-blur-md">
       <div className="flex items-center gap-2 mb-3">
         <Droplets className="w-4 h-4 text-[#6b9a3d]" />
         <h3 className="text-xs font-semibold text-stone-800 tracking-wider uppercase">Water Quality</h3>
       </div>
       <div className="grid grid-cols-3 gap-3 lg:gap-4">
         {/* pH Card */}
-        <div className="p-3.5 rounded-2xl bg-stone-500/70 border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
+        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
             <Droplets className="w-5 h-5 text-[#6b9a3d]" />
             <span className="text-xs text-stone-800/80 font-medium">pH</span>
@@ -955,7 +955,7 @@ function HomeView({
         </div>
 
         {/* Temperature Card */}
-        <div className="p-3.5 rounded-2xl bg-stone-500/70 border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
+        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
             <Thermometer className="w-5 h-5 text-[#6b9a3d]" />
             <span className="text-xs text-stone-800/80 font-medium">Temperature</span>
@@ -969,7 +969,7 @@ function HomeView({
         </div>
 
         {/* EC / TDS Card */}
-        <div className="p-3.5 rounded-2xl bg-stone-500/70 border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
+        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
             <Zap className="w-5 h-5 text-[#6b9a3d]" />
             <span className="text-xs text-stone-800/80 font-medium">EC / TDS</span>
@@ -1081,7 +1081,7 @@ function AnalyticsView({
       </div>
 
       {/* Sensor Trends (Last 24 Hours) - Interactive Chart */}
-      <div className="p-4 rounded-2xl bg-stone-500/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
+      <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
         <div className="flex justify-between items-center mb-3">
           <h3 className="text-xs font-bold text-[#1f3324] tracking-wide">
             Sensor Trends <span className="text-stone-600/60 font-normal">(Last 24 Hours)</span>
@@ -1149,7 +1149,7 @@ function AnalyticsView({
       <SavedSnapshots systemId={user.systemId} />
 
       {/* Anomaly Detection Card */}
-      <div className="p-4 rounded-2xl bg-stone-500/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
+      <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
         <div className="flex items-center gap-2 mb-3">
           <ShieldCheck className="w-4 h-4 text-[#4f7f25]" />
           <h3 className="text-xs font-bold text-[#1f3324] tracking-wide">Anomaly Detection</h3>
@@ -1248,7 +1248,7 @@ function AlertsView({ user }: { user: UserData }) {
         {alerts.map((item) => (
           <div
             key={item.id}
-            className="p-3.5 rounded-2xl bg-stone-500/80 border border-[#a3c585]/20 backdrop-blur-md flex items-start gap-3"
+            className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/20 backdrop-blur-md flex items-start gap-3"
           >
             <div
               className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 ${
@@ -1571,14 +1571,14 @@ function ProfileModal({
       aria-label="User profile"
     >
       <div
-        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#f6f4ec] border border-[#a3c585]/25 shadow-2xl"
+        className="w-full sm:max-w-md max-h-[90vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#f6f4ec] border border-[#2c4a33] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Banner */}
-        <div className="relative h-24 bg-linear-to-r from-[#7cb342]/30 via-[#d4a373]/25 to-white">
+        <div className="relative h-28 bg-linear-to-br from-[#1f3324] via-[#2c4a33] to-[#4f7f25]">
           <button
             onClick={onClose}
-            className="absolute top-3 right-3 p-1.5 rounded-lg bg-black/30 text-stone-800 hover:bg-black/50 transition"
+            className="absolute top-3 right-3 p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 transition"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -1586,8 +1586,8 @@ function ProfileModal({
         </div>
 
         {/* Identity */}
-        <div className="px-6 -mt-10">
-          <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-[#7cb342] to-[#d4a373] text-[#132118] text-3xl font-bold flex items-center justify-center border-4 border-[#15241a] shadow-lg">
+        <div className="px-6 -mt-10 pb-1">
+          <div className="w-20 h-20 rounded-2xl bg-linear-to-br from-[#7cb342] to-[#4f7f25] text-white text-3xl font-bold flex items-center justify-center border-4 border-[#f6f4ec] shadow-lg">
             {(name || user.name).charAt(0).toUpperCase()}
           </div>
 
@@ -1606,7 +1606,7 @@ function ProfileModal({
                       setEditing(false);
                     }
                   }}
-                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-stone-500/5 border border-[#b5cf8a]/40 text-[#1f3324] text-base font-bold outline-none focus:border-[#7cb342]"
+                  className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-[#b5cf8a] text-[#1f3324] text-base font-bold outline-none focus:border-[#7cb342]"
                 />
                 <button
                   onClick={saveName}
@@ -1630,7 +1630,7 @@ function ProfileModal({
               </>
             )}
           </div>
-          <p className="text-xs text-stone-600/70">{user.email}</p>
+          <p className="text-sm text-stone-600">{user.email}</p>
 
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
@@ -1641,7 +1641,7 @@ function ProfileModal({
               {user.systemId}
               {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
             </button>
-            <span className="flex items-center gap-1.5 text-[11px] text-[#4f7f25] px-2.5 py-1 rounded-full bg-stone-500/5 border border-stone-200">
+            <span className="flex items-center gap-1.5 text-[11px] text-[#4f7f25] px-2.5 py-1 rounded-full bg-white border border-stone-200">
               <span className="w-1.5 h-1.5 rounded-full bg-[#7cb342] animate-pulse" />
               System online
             </span>
@@ -1650,15 +1650,15 @@ function ProfileModal({
 
         {/* Account details */}
         <div className="px-6 mt-5">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40 mb-2">Account details</div>
-          <div className="rounded-2xl bg-stone-500/70 border border-[#a3c585]/15 divide-y divide-stone-200">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4f7f25] mb-2">Account details</div>
+          <div className="rounded-2xl bg-white border border-stone-200 shadow-sm divide-y divide-stone-100">
             {details.map((d) => (
               <div key={d.label} className="flex items-center justify-between gap-3 px-4 py-3 text-xs">
-                <div className="flex items-center gap-2.5 text-stone-600/70">
+                <div className="flex items-center gap-2.5 text-stone-500 shrink-0">
                   <span className="text-[#5a8a2e]">{d.icon}</span>
                   {d.label}
                 </div>
-                <span className="text-slate-800 truncate text-right">{d.value}</span>
+                <span className="text-[#1f3324] font-medium truncate text-right">{d.value}</span>
               </div>
             ))}
           </div>
@@ -1666,19 +1666,19 @@ function ProfileModal({
 
         {/* Quick links */}
         <div className="px-6 mt-5">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40 mb-2">Quick links</div>
-          <div className="rounded-2xl bg-stone-500/70 border border-[#a3c585]/15 p-1.5 space-y-0.5">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4f7f25] mb-2">Quick links</div>
+          <div className="rounded-2xl bg-white border border-stone-200 shadow-sm p-1.5 space-y-0.5">
             {links.map((l) => (
               <button
                 key={l.label}
                 onClick={() => onNavigate(l.tab)}
-                className="w-full p-3 rounded-xl hover:bg-stone-500/5 flex items-center justify-between text-left transition"
+                className="w-full p-3 rounded-xl hover:bg-[#7cb342]/10 flex items-center justify-between text-left transition"
               >
                 <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-[#b5cf8a]/10 text-[#5a8a2e] flex items-center justify-center">{l.icon}</span>
+                  <span className="w-9 h-9 rounded-xl bg-[#7cb342]/15 text-[#4f7f25] flex items-center justify-center">{l.icon}</span>
                   <div>
-                    <div className="text-xs font-medium text-slate-800">{l.label}</div>
-                    <div className="text-[11px] text-stone-600/50">{l.desc}</div>
+                    <div className="text-sm font-semibold text-[#1f3324]">{l.label}</div>
+                    <div className="text-[11px] text-stone-500">{l.desc}</div>
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-stone-500" />
@@ -1688,10 +1688,10 @@ function ProfileModal({
         </div>
 
         {/* Logout */}
-        <div className="p-6">
+        <div className="px-6 pt-5 pb-6">
           <button
             onClick={onLogout}
-            className="w-full py-3 rounded-2xl bg-red-500/15 border border-red-500/30 text-red-600 text-xs font-bold flex items-center justify-center gap-2 hover:bg-red-500/25 transition active:scale-[0.99]"
+            className="w-full py-3 rounded-2xl bg-white border border-red-200 text-red-600 text-sm font-semibold flex items-center justify-center gap-2 hover:bg-red-50 transition active:scale-[0.99]"
           >
             <LogOut className="w-4 h-4" />
             Log Out of HydroSense

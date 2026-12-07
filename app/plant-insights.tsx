@@ -70,7 +70,7 @@ export default function PlantInsights({
   }));
 
   return (
-    <div className="p-4 rounded-2xl bg-stone-500/70 border border-[#a3c585]/20 space-y-4">
+    <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/20 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ScanSearch className="w-4 h-4 text-[#4f7f25]" />

@@ -193,7 +193,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
   const healthy = level === "healthy";
 
   return (
-    <div className="p-4 rounded-2xl bg-stone-500/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
+    <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-[#4f7f25]" />

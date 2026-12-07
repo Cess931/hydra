@@ -233,7 +233,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
           </div>
         )}
 
-        {flash && <div className="absolute inset-0 bg-stone-500/70 pointer-events-none" />}
+        {flash && <div className="absolute inset-0 bg-white pointer-events-none" />}
 
         <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-stone-200 text-[10px] font-mono text-stone-600">
           CAM 01{assigned ? ` · ${assigned.host}` : ""}

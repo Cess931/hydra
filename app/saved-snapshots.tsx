@@ -39,7 +39,7 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
   }, [load]);
 
   return (
-    <div className="p-4 rounded-2xl bg-stone-500/80 border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
+    <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <Camera className="w-4 h-4 text-[#4f7f25]" />
