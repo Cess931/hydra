@@ -11,8 +11,8 @@ const KEY = process.argv[2] || process.env.CAMERA_KEY;
 const CAM = process.argv[3] || process.env.CAMERA_IP || "192.168.100.93";
 const SYSTEM_ID = process.env.SYSTEM_ID || "HS-4FBDF4";
 const SITE = process.env.SITE || "https://hydra-five-blue.vercel.app";
-const SUPABASE_URL = "https://pmtdhdkqpvuuobcltjap.supabase.co";
-const PUBLISHABLE_KEY = "sb_publishable_0Oz60T33j9JwrTYAX7KR5w_ibtDa0Qw";
+const SUPABASE_URL = "https://lvypwjcqekobdyqegeoq.supabase.co";
+const PUBLISHABLE_KEY = "sb_publishable_3imtf2c01zZbOSYsccuvGw_XBS3Z2hM";
 const FALLBACK_EVERY_MS = 3000;
 
 if (!KEY) {
