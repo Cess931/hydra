@@ -27,7 +27,7 @@ function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
       ? { level: "warn", text: `Hi ${name}! ${warnings} thing${warnings > 1 ? "s" : ""} need${warnings > 1 ? "" : "s"} your attention.` }
       : { level: "good", text: `Hi ${name}! Everything looks healthy today.` },
   );
-  tips.push({ level: "good", text: "Plant Monitoring checks your leaves every minute." });
+  tips.push({ level: "good", text: "Plant Monitoring checks your leaves every 10 seconds." });
   return tips;
 }
 

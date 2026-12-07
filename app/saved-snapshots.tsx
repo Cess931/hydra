@@ -14,7 +14,7 @@ type Snapshot = {
 const healthColor = (h: number) =>
   h >= 85 ? "text-[#4f7f25]" : h >= 65 ? "text-amber-600" : h >= 40 ? "text-orange-600" : "text-red-600";
 
-// Snapshot AI pictures saved to this farmer's account (taken every minute on Plant Monitoring)
+// Snapshot AI pictures saved to this farmer's account (taken every 10 seconds on Plant Monitoring)
 export default function SavedSnapshots({ systemId }: { systemId: string }) {
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]);
   const [open, setOpen] = useState<Snapshot | null>(null);
@@ -45,12 +45,12 @@ export default function SavedSnapshots({ systemId }: { systemId: string }) {
           <Camera className="w-4 h-4 text-[#4f7f25]" />
           <h3 className="text-xs font-bold text-[#1f3324] tracking-wide">Saved Snapshots</h3>
         </div>
-        <span className="text-[10px] text-stone-600/50">Snapshot AI every minute · this account</span>
+        <span className="text-[10px] text-stone-600/50">Snapshot AI every 10 seconds · this account</span>
       </div>
 
       {snapshots.length === 0 ? (
         <p className="text-xs text-stone-600/50 py-6 text-center">
-          No snapshots yet. Open Plant Monitoring with the camera live — a picture is saved every minute.
+          No snapshots yet. Open Plant Monitoring with the camera live — a picture is saved every 10 seconds.
         </p>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">

@@ -28,7 +28,7 @@ export type SavedReading = { t: number; health: number; exactDryness: number };
 
 
 // Farmer view: uses only the ESP32-CAM the admin assigned to this system
-const SNAPSHOT_EVERY_S = 60;
+const SNAPSHOT_EVERY_S = 10;
 
 /** Scale an image element into a small JPEG data URL */
 function toJpeg(img: HTMLImageElement, maxSide: number) {
@@ -182,7 +182,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     }
   }, [systemId, loadSaved]);
 
-  // Every minute while live
+  // Every 10 seconds while live
   useEffect(() => {
     if (status !== "live") return;
     const timer = setInterval(() => {

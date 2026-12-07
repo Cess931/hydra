@@ -122,7 +122,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
   const lastSnapId = useRef<string | null>(null);
   const [history, setHistory] = useState<{ t: number; health: number; exactDryness: number }[]>([]);
 
-  // Load the latest Snapshot AI result saved to this account (taken every minute on Plant Monitoring)
+  // Load the latest Snapshot AI result saved to this account (taken every 10 seconds on Plant Monitoring)
   const loadLatest = useCallback(async () => {
     try {
       const d = await fetch(`/api/plant-data?systemId=${encodeURIComponent(systemId)}&snapshots=1`).then((r) => r.json());
@@ -246,7 +246,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
           <p className="text-xs max-w-xs">
             {busy
               ? "Analyzing leaves..."
-              : "No Snapshot AI data yet for this account. Open Plant Monitoring with the camera live — a snapshot is saved every minute. Or upload a photo."}
+              : "No Snapshot AI data yet for this account. Open Plant Monitoring with the camera live — a snapshot is saved every 10 seconds. Or upload a photo."}
           </p>
         </div>
       ) : (
@@ -352,7 +352,7 @@ export default function LeafHealth({ user, sensors }: { user: Farmer; sensors: S
               </div>
             )}
             <p className="text-[10px] text-stone-600/40">
-              Highlighted: amber = drying, red = dried. {hasData ? "Latest Snapshot AI from Plant Monitoring (every minute)." : ""} Email alerts go to{" "}
+              Highlighted: amber = drying, red = dried. {hasData ? "Latest Snapshot AI from Plant Monitoring (every 10 seconds)." : ""} Email alerts go to{" "}
               {user.email} when drying is found.
             </p>
           </div>
