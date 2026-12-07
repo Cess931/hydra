@@ -20,5 +20,7 @@ export async function GET() {
       GMAIL: process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? "set" : "missing",
     },
     supabase,
+    // Project ID is part of the public URL, not a secret
+    supabaseProject: url.match(/^https:\/\/([a-z0-9]+)\.supabase\.co/)?.[1] ?? null,
   });
 }
