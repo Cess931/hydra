@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Video } from "lucide-react";
+import { createClient } from "@supabase/supabase-js";
 import PlantInsights from "./plant-insights";
+import { FRAME_EVENT, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, cameraChannel } from "./lib/camera-live";
 
 type Status = "loading" | "unassigned" | "idle" | "connecting" | "live" | "error";
 export type SavedSnapshot = {
@@ -45,9 +47,27 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     let newest = 0; // frame time of the picture on screen
     let inFlight = 0;
     let lastOk = Date.now();
+    let lastLive = 0; // last frame from the live channel
+
+    // Live channel: frames arrive as soon as the relay sends them
+    const sb = createClient(SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const channel = sb
+      .channel(cameraChannel(systemId))
+      .on("broadcast", { event: FRAME_EVENT }, ({ payload }) => {
+        const t = Number(payload?.t) || 0;
+        if (stopped || !payload?.jpg || t <= newest) return;
+        newest = t;
+        lastOk = lastLive = Date.now();
+        setStreamUrl(`data:image/jpeg;base64,${payload.jpg}`);
+      })
+      .subscribe();
 
     // Ask for a new picture every POLL_MS, a few requests at once, and only show newer frames
     const tick = async () => {
+      // Fallback polling only when the live channel is quiet
+      if (Date.now() - lastLive < 3000) return;
       if (inFlight >= 3 || document.visibilityState !== "visible") return;
       inFlight++;
       try {
@@ -84,6 +104,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
     return () => {
       stopped = true;
       clearInterval(timer);
+      sb.removeChannel(channel);
       if (lastUrl) URL.revokeObjectURL(lastUrl);
     };
   }, [systemId]);
