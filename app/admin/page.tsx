@@ -830,7 +830,7 @@ function CameraSetup({
       <div className={card + " p-5 grid gap-4 md:grid-cols-3"}>
         {[
           { n: 1, t: "Open the sketch", d: "In the HydroSense repo open esp32/hydra_cam/hydra_cam.ino in the Arduino IDE (board: AI Thinker ESP32-CAM)." },
-          { n: 2, t: "Fill in 4 settings", d: "Wi-Fi name, Wi-Fi password, the System ID and the camera key below." },
+          { n: 2, t: "Fill in 3 settings", d: "Wi-Fi name, Wi-Fi password and the camera key below. Bill's System ID is already set." },
           { n: 3, t: "Upload and power on", d: "The camera sends a photo every second. It appears in the farmer's Plant Monitoring." },
         ].map((step) => (
           <div key={step.n} className="flex gap-3">

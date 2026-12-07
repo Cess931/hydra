@@ -1,22 +1,27 @@
-// HydroSense ESP32-CAM uploader (AI-Thinker ESP32-CAM board)
-// Sends a JPEG photo to the HydroSense website about once a second.
-// No tunnel or port forwarding needed: the camera connects out to the site.
+// HydroSense ESP32-CAM firmware (AI-Thinker ESP32-CAM)
 //
-// Arduino IDE: Board "AI Thinker ESP32-CAM", PSRAM enabled.
-// Fill in the 4 settings below (camera key is in Admin -> Cameras).
+// 1) Local HydroSense page at http://<camera-ip>/ : live view, snapshot,
+//    picture settings and flash light (works on your home Wi-Fi).
+// 2) Sends a photo to the HydroSense website about once a second, so Bill's
+//    Plant Monitoring shows it from anywhere. No tunnel needed.
+//
+// Arduino IDE: Board "AI Thinker ESP32-CAM". Fill in the 3 settings below.
+// The camera key is in HydroSense Admin -> Cameras.
 
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include "esp_camera.h"
+#include "esp_http_server.h"
+#include "page.h"
 
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-const char* SYSTEM_ID     = "HS-4FBDF4";              // Bill's system
-const char* CAMERA_KEY    = "PASTE_CAMERA_KEY_HERE";  // from Admin -> Cameras
+const char* CAMERA_KEY    = "PASTE_CAMERA_KEY_HERE";   // leave as-is to skip website upload
 
-const char* SERVER  = "https://hydra-five-blue.vercel.app/api/camera-frame";
-const unsigned long SEND_EVERY_MS = 1000;
+const char* SYSTEM_ID = "HS-4FBDF4";                    // Bill's system
+const char* SERVER    = "https://hydra-five-blue.vercel.app/api/camera-frame";
+const unsigned long UPLOAD_EVERY_MS = 1000;
 
 // AI-Thinker pin map
 #define PWDN_GPIO_NUM 32
@@ -35,23 +40,16 @@ const unsigned long SEND_EVERY_MS = 1000;
 #define VSYNC_GPIO_NUM 25
 #define HREF_GPIO_NUM 23
 #define PCLK_GPIO_NUM 22
+#define FLASH_LED_PIN 4
 
-String url;
+httpd_handle_t webServer = NULL;
+httpd_handle_t streamServer = NULL;
+int flashLevel = 0;
+volatile unsigned long lastUploadOk = 0;
+volatile int lastUploadCode = 0;
 
-void connectWifi() {
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Connecting to Wi-Fi");
-  while (WiFi.status() != WL_CONNECTED) {
-    delay(500);
-    Serial.print(".");
-  }
-  Serial.printf("\nConnected, IP %s\n", WiFi.localIP().toString().c_str());
-}
-
-void setup() {
-  Serial.begin(115200);
-
+// ---------------------------------------------------------------- camera
+bool startCamera() {
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;
   c.ledc_timer = LEDC_TIMER_0;
@@ -62,41 +60,182 @@ void setup() {
   c.pin_pwdn = PWDN_GPIO_NUM; c.pin_reset = RESET_GPIO_NUM;
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_VGA;   // 640x480
-  c.jpeg_quality = 12;            // 10-12 = clear picture (lower = better)
+  c.frame_size = FRAMESIZE_VGA;  // 640x480
+  c.jpeg_quality = 12;           // 10-12 = clear (lower = better quality)
   c.fb_count = 2;
   c.grab_mode = CAMERA_GRAB_LATEST;
   c.fb_location = CAMERA_FB_IN_PSRAM;
+  if (!psramFound()) {
+    c.frame_size = FRAMESIZE_QVGA;
+    c.fb_count = 1;
+    c.fb_location = CAMERA_FB_IN_DRAM;
+  }
+  return esp_camera_init(&c) == ESP_OK;
+}
 
-  if (esp_camera_init(&c) != ESP_OK) {
+void setFlash(int level) {
+  flashLevel = constrain(level, 0, 255);
+  ledcWrite(FLASH_LED_PIN, flashLevel);
+}
+
+// ---------------------------------------------------------------- web pages
+esp_err_t indexHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "text/html");
+  return httpd_resp_send(req, PAGE_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t captureHandler(httpd_req_t* req) {
+  camera_fb_t* fb = esp_camera_fb_get();
+  if (!fb) return httpd_resp_send_500(req);
+  httpd_resp_set_type(req, "image/jpeg");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(req, "Content-Disposition", "inline; filename=hydrasense.jpg");
+  esp_err_t res = httpd_resp_send(req, (const char*)fb->buf, fb->len);
+  esp_camera_fb_return(fb);
+  return res;
+}
+
+esp_err_t statusHandler(httpd_req_t* req) {
+  sensor_t* s = esp_camera_sensor_get();
+  char json[400];
+  snprintf(json, sizeof(json),
+           "{\"framesize\":%d,\"quality\":%d,\"brightness\":%d,\"contrast\":%d,\"saturation\":%d,"
+           "\"hmirror\":%d,\"vflip\":%d,\"flash\":%d,\"rssi\":%d,\"ip\":\"%s\",\"system\":\"%s\","
+           "\"uploading\":%s,\"lastUpload\":%lu,\"uploadCode\":%d,\"uptime\":%lu}",
+           s->status.framesize, s->status.quality, s->status.brightness, s->status.contrast,
+           s->status.saturation, s->status.hmirror, s->status.vflip, flashLevel, WiFi.RSSI(),
+           WiFi.localIP().toString().c_str(), SYSTEM_ID,
+           strcmp(CAMERA_KEY, "PASTE_CAMERA_KEY_HERE") ? "true" : "false",
+           lastUploadOk ? (millis() - lastUploadOk) / 1000 : 0UL, lastUploadCode, millis() / 1000);
+  httpd_resp_set_type(req, "application/json");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, json, HTTPD_RESP_USE_STRLEN);
+}
+
+esp_err_t controlHandler(httpd_req_t* req) {
+  char query[96], var[32], val[16];
+  if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK ||
+      httpd_query_key_value(query, "var", var, sizeof(var)) != ESP_OK ||
+      httpd_query_key_value(query, "val", val, sizeof(val)) != ESP_OK) {
+    return httpd_resp_send_404(req);
+  }
+  int v = atoi(val);
+  sensor_t* s = esp_camera_sensor_get();
+  int res = 0;
+  if (!strcmp(var, "framesize")) res = s->set_framesize(s, (framesize_t)v);
+  else if (!strcmp(var, "quality")) res = s->set_quality(s, v);
+  else if (!strcmp(var, "brightness")) res = s->set_brightness(s, v);
+  else if (!strcmp(var, "contrast")) res = s->set_contrast(s, v);
+  else if (!strcmp(var, "saturation")) res = s->set_saturation(s, v);
+  else if (!strcmp(var, "hmirror")) res = s->set_hmirror(s, v);
+  else if (!strcmp(var, "vflip")) res = s->set_vflip(s, v);
+  else if (!strcmp(var, "flash")) setFlash(v);
+  else res = -1;
+  if (res) return httpd_resp_send_500(req);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  return httpd_resp_send(req, "OK", 2);
+}
+
+// MJPEG live stream on port 81
+#define BOUNDARY "hydrasenseframe"
+esp_err_t streamHandler(httpd_req_t* req) {
+  httpd_resp_set_type(req, "multipart/x-mixed-replace;boundary=" BOUNDARY);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+  char head[80];
+  while (true) {
+    camera_fb_t* fb = esp_camera_fb_get();
+    if (!fb) return ESP_FAIL;
+    size_t n = snprintf(head, sizeof(head), "\r\n--" BOUNDARY "\r\nContent-Type: image/jpeg\r\nContent-Length: %u\r\n\r\n", fb->len);
+    esp_err_t res = httpd_resp_send_chunk(req, head, n);
+    if (res == ESP_OK) res = httpd_resp_send_chunk(req, (const char*)fb->buf, fb->len);
+    esp_camera_fb_return(fb);
+    if (res != ESP_OK) return res;  // viewer closed the page
+  }
+}
+
+void startServers() {
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.max_uri_handlers = 8;
+  httpd_uri_t pages[] = {
+    {"/", HTTP_GET, indexHandler, NULL},
+    {"/capture", HTTP_GET, captureHandler, NULL},
+    {"/status", HTTP_GET, statusHandler, NULL},
+    {"/control", HTTP_GET, controlHandler, NULL},
+  };
+  if (httpd_start(&webServer, &config) == ESP_OK) {
+    for (auto& p : pages) httpd_register_uri_handler(webServer, &p);
+  }
+  config.server_port = 81;
+  config.ctrl_port += 1;
+  httpd_uri_t stream = {"/stream", HTTP_GET, streamHandler, NULL};
+  if (httpd_start(&streamServer, &config) == ESP_OK) {
+    httpd_register_uri_handler(streamServer, &stream);
+  }
+}
+
+// ---------------------------------------------------------------- website upload
+void uploadTask(void*) {
+  String url = String(SERVER) + "?systemId=" + SYSTEM_ID + "&key=" + CAMERA_KEY;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(UPLOAD_EVERY_MS));
+    if (WiFi.status() != WL_CONNECTED) continue;
+    camera_fb_t* fb = esp_camera_fb_get();
+    if (!fb) continue;
+    WiFiClientSecure client;
+    client.setInsecure();  // simple setup: skip certificate check
+    HTTPClient http;
+    http.setTimeout(8000);
+    if (http.begin(client, url)) {
+      http.addHeader("Content-Type", "image/jpeg");
+      int code = http.POST(fb->buf, fb->len);
+      lastUploadCode = code;
+      if (code == 200) lastUploadOk = millis();
+      else Serial.printf("Website upload failed: %d\n", code);
+      http.end();
+    }
+    esp_camera_fb_return(fb);
+  }
+}
+
+// ---------------------------------------------------------------- setup
+void setup() {
+  Serial.begin(115200);
+  Serial.println("\nHydroSense ESP32-CAM starting");
+
+  ledcAttach(FLASH_LED_PIN, 5000, 8);
+  setFlash(0);
+
+  if (!startCamera()) {
     Serial.println("Camera init failed. Restarting...");
     delay(2000);
     ESP.restart();
   }
 
-  connectWifi();
-  url = String(SERVER) + "?systemId=" + SYSTEM_ID + "&key=" + CAMERA_KEY;
+  WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.print("Connecting to Wi-Fi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.printf("\nReady! Open http://%s/\n", WiFi.localIP().toString().c_str());
+
+  startServers();
+
+  if (strcmp(CAMERA_KEY, "PASTE_CAMERA_KEY_HERE")) {
+    xTaskCreatePinnedToCore(uploadTask, "upload", 8192, NULL, 1, NULL, 0);
+  } else {
+    Serial.println("No camera key set: website upload is off.");
+  }
 }
 
 void loop() {
-  static unsigned long last = 0;
-  if (millis() - last < SEND_EVERY_MS) { delay(10); return; }
-  last = millis();
-
-  if (WiFi.status() != WL_CONNECTED) connectWifi();
-
-  camera_fb_t* fb = esp_camera_fb_get();
-  if (!fb) { Serial.println("Capture failed"); return; }
-
-  WiFiClientSecure client;
-  client.setInsecure();  // skip certificate check (simple setup)
-  HTTPClient http;
-  http.setTimeout(8000);
-  if (http.begin(client, url)) {
-    http.addHeader("Content-Type", "image/jpeg");
-    int code = http.POST(fb->buf, fb->len);
-    if (code != 200) Serial.printf("Upload failed: %d %s\n", code, http.getString().c_str());
-    http.end();
+  // Reconnect if Wi-Fi drops
+  static unsigned long lastCheck = 0;
+  if (millis() - lastCheck > 10000) {
+    lastCheck = millis();
+    if (WiFi.status() != WL_CONNECTED) WiFi.reconnect();
   }
-  esp_camera_fb_return(fb);
+  delay(100);
 }
