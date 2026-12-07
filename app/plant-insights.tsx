@@ -8,10 +8,10 @@ import { analyzeLeaves, diagnose, healthScore, type LeafResult, type PlantNeed }
 const INTERVAL_MS = 10000;
 
 const SEVERITY: Record<PlantNeed["severity"], { label: string; cls: string }> = {
-  ok: { label: "Good", cls: "bg-[#7cb342]/15 text-[#7cb342] border-[#7cb342]/40" },
-  low: { label: "Watch", cls: "bg-yellow-300/10 text-yellow-300 border-yellow-300/30" },
-  medium: { label: "Soon", cls: "bg-orange-400/10 text-orange-300 border-orange-400/30" },
-  high: { label: "Urgent", cls: "bg-red-500/10 text-red-300 border-red-400/40" },
+  ok: { label: "Good", cls: "bg-[#7cb342]/15 text-[#4f7f25] border-[#7cb342]/40" },
+  low: { label: "Watch", cls: "bg-yellow-300/10 text-amber-600 border-yellow-300/30" },
+  medium: { label: "Soon", cls: "bg-orange-400/10 text-orange-600 border-orange-400/30" },
+  high: { label: "Urgent", cls: "bg-red-500/10 text-red-600 border-red-400/40" },
 };
 
 const NEED_ICON: Record<PlantNeed["id"], React.ReactNode> = {
@@ -61,7 +61,7 @@ export default function PlantInsights({
   const score = result ? healthScore(result) : null;
   const needs = result ? diagnose(result) : [];
   const scoreColor =
-    score === null ? "text-stone-200/60" : score >= 85 ? "text-[#7cb342]" : score >= 65 ? "text-yellow-300" : score >= 40 ? "text-orange-400" : "text-red-400";
+    score === null ? "text-stone-600/60" : score >= 85 ? "text-[#4f7f25]" : score >= 65 ? "text-amber-600" : score >= 40 ? "text-orange-600" : "text-red-600";
 
   const chartData = readings.slice(-120).map((h) => ({
     time: new Date(h.t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
@@ -70,13 +70,13 @@ export default function PlantInsights({
   }));
 
   return (
-    <div className="p-4 rounded-2xl bg-[#1c2e22]/70 border border-[#a3c585]/20 space-y-4">
+    <div className="p-4 rounded-2xl bg-stone-500/70 border border-[#a3c585]/20 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <ScanSearch className="w-4 h-4 text-[#7cb342]" />
-          <h3 className="text-xs font-bold text-white tracking-wide uppercase">Live Plant Analysis</h3>
+          <ScanSearch className="w-4 h-4 text-[#4f7f25]" />
+          <h3 className="text-xs font-bold text-[#1f3324] tracking-wide uppercase">Live Plant Analysis</h3>
         </div>
-        <span className="text-[10px] text-stone-200/50">
+        <span className="text-[10px] text-stone-600/50">
           {live
             ? result
               ? `Updated ${new Date(result.analyzedAt).toLocaleTimeString()} · every ${INTERVAL_MS / 1000}s`
@@ -86,8 +86,8 @@ export default function PlantInsights({
       </div>
 
       {!result ? (
-        <div className="py-8 flex flex-col items-center gap-2 text-center text-stone-100/60">
-          <Leaf className="w-7 h-7 text-[#7cb342]" />
+        <div className="py-8 flex flex-col items-center gap-2 text-center text-stone-800/60">
+          <Leaf className="w-7 h-7 text-[#4f7f25]" />
           <p className="text-xs max-w-xs">
             {live ? "Reading the plant from the camera..." : "Plant analysis starts automatically when the camera is live."}
           </p>
@@ -99,7 +99,7 @@ export default function PlantInsights({
             <div className="flex items-center gap-4 pr-2">
               <div className="relative w-20 h-20">
                 <svg viewBox="0 0 36 36" className="w-20 h-20 -rotate-90">
-                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
+                  <circle cx="18" cy="18" r="15.5" fill="none" stroke="rgba(31,51,36,0.1)" strokeWidth="3" />
                   <circle
                     cx="18"
                     cy="18"
@@ -114,7 +114,7 @@ export default function PlantInsights({
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
                   <span className={`text-xl font-extrabold font-mono ${scoreColor}`}>{score ?? "—"}</span>
-                  <span className="text-[8px] uppercase tracking-wider text-stone-200/50">Health</span>
+                  <span className="text-[8px] uppercase tracking-wider text-stone-600/50">Health</span>
                 </div>
               </div>
             </div>
@@ -124,12 +124,12 @@ export default function PlantInsights({
                 { label: "Yellowing", value: result.yellowPct, dot: "bg-yellow-300" },
                 { label: "Dried", value: result.brownPct, dot: "bg-red-400" },
               ].map((b) => (
-                <div key={b.label} className="p-2.5 rounded-xl bg-black/20 border border-white/5">
-                  <div className="flex items-center gap-1.5 text-[10px] text-stone-200/70">
+                <div key={b.label} className="p-2.5 rounded-xl bg-black/20 border border-stone-200">
+                  <div className="flex items-center gap-1.5 text-[10px] text-stone-600/70">
                     <span className={`w-2 h-2 rounded-full ${b.dot}`} />
                     {b.label}
                   </div>
-                  <div className="text-base font-bold text-white font-mono">{b.value}%</div>
+                  <div className="text-base font-bold text-[#1f3324] font-mono">{b.value}%</div>
                 </div>
               ))}
             </div>
@@ -137,21 +137,21 @@ export default function PlantInsights({
 
           {/* What the plant needs */}
           <div className="space-y-2">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40">What your plant needs</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">What your plant needs</div>
             {needs.map((n) => (
-              <div key={n.id} className="flex gap-3 p-3 rounded-xl bg-black/20 border border-white/5">
+              <div key={n.id} className="flex gap-3 p-3 rounded-xl bg-black/20 border border-stone-200">
                 <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${SEVERITY[n.severity].cls}`}>
                   {NEED_ICON[n.id]}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-sm font-bold text-white">{n.title}</span>
+                    <span className="text-sm font-bold text-[#1f3324]">{n.title}</span>
                     <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${SEVERITY[n.severity].cls}`}>
                       {SEVERITY[n.severity].label}
                     </span>
                   </div>
-                  <div className="text-xs text-stone-100/70 mt-0.5">{n.reason}</div>
-                  <div className="text-xs text-stone-50 mt-1">→ {n.action}</div>
+                  <div className="text-xs text-stone-800/70 mt-0.5">{n.reason}</div>
+                  <div className="text-xs text-stone-900 mt-1">→ {n.action}</div>
                 </div>
               </div>
             ))}
@@ -161,15 +161,15 @@ export default function PlantInsights({
           <div>
             <button
               onClick={() => setShowOverlay((v) => !v)}
-              className="text-[11px] font-semibold text-[#7cb342] hover:underline"
+              className="text-[11px] font-semibold text-[#4f7f25] hover:underline"
             >
               {showOverlay ? "Hide" : "Show"} highlighted leaves
             </button>
             {showOverlay && (
-              <div className="mt-2 rounded-xl overflow-hidden border border-white/10 bg-black">
+              <div className="mt-2 rounded-xl overflow-hidden border border-stone-200 bg-black">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={result.overlay} alt="Highlighted leaf areas" className="w-full max-h-80 object-contain" />
-                <div className="px-3 py-1.5 text-[10px] text-stone-200/60">Amber = yellowing · Red = dried · Dimmed = not plant</div>
+                <div className="px-3 py-1.5 text-[10px] text-stone-600/60">Amber = yellowing · Red = dried · Dimmed = not plant</div>
               </div>
             )}
           </div>
@@ -180,8 +180,8 @@ export default function PlantInsights({
       {chartData.length > 1 && (
         <div>
           <div className="flex items-center justify-between mb-2">
-            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-200/40">Plant history (your account)</div>
-            <div className="flex gap-3 text-[10px] text-stone-200/60">
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">Plant history (your account)</div>
+            <div className="flex gap-3 text-[10px] text-stone-600/60">
               <span className="flex items-center gap-1">
                 <span className="w-2 h-2 rounded-full bg-[#7cb342]" /> Health
               </span>
@@ -203,12 +203,12 @@ export default function PlantInsights({
                     <stop offset="100%" stopColor="#fb923c" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
-                <XAxis dataKey="time" tick={{ fill: "#a8b59a", fontSize: 10 }} minTickGap={30} />
-                <YAxis domain={[0, 100]} tick={{ fill: "#a8b59a", fontSize: 10 }} />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(31,51,36,0.08)" />
+                <XAxis dataKey="time" tick={{ fill: "#6b7a5e", fontSize: 10 }} minTickGap={30} />
+                <YAxis domain={[0, 100]} tick={{ fill: "#6b7a5e", fontSize: 10 }} />
                 <Tooltip
-                  contentStyle={{ background: "#132118", border: "1px solid rgba(0,229,240,0.25)", borderRadius: 8, fontSize: 12 }}
-                  labelStyle={{ color: "#a8b59a" }}
+                  contentStyle={{ background: "#ffffff", border: "1px solid rgba(124,179,66,0.35)", borderRadius: 8, fontSize: 12 }}
+                  labelStyle={{ color: "#4a5a44" }}
                 />
                 <Area type="monotone" dataKey="Health" stroke="#7cb342" fill="url(#gHealth)" strokeWidth={2} />
                 <Area type="monotone" dataKey="Dryness" stroke="#fb923c" fill="url(#gDry)" strokeWidth={2} />
@@ -218,7 +218,7 @@ export default function PlantInsights({
         </div>
       )}
 
-      <p className="text-[10px] text-stone-200/40 leading-relaxed">
+      <p className="text-[10px] text-stone-600/40 leading-relaxed">
         Based on leaf color (green, yellow, brown). Keep the camera pointed at the leaves with good light. Yellow or brown
         pots, soil or walls in view can affect results.
       </p>

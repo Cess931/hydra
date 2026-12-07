@@ -158,24 +158,24 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
   return (
     <main className="min-h-screen grid lg:grid-cols-2 bg-white font-sans">
       {/* Brand panel */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-linear-to-br from-[#132118] via-[#20352a] to-[#0f1a14] text-white relative overflow-hidden">
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-linear-to-br from-[#f7f5ee] via-white to-[#f6f4ec] text-[#1f3324] relative overflow-hidden">
         <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#7cb342]/10 blur-3xl" />
         <div className="absolute bottom-0 left-0 w-80 h-80 rounded-full bg-[#b5cf8a]/10 blur-3xl" />
         <div className="relative flex items-center gap-2 text-xl font-bold">
           <Logo />
-          Hydro<span className="text-[#b5cf8a] -ml-2">Sense</span>
+          Hydro<span className="text-[#5a8a2e] -ml-2">Sense</span>
         </div>
         <div className="relative">
           <h2 className="text-4xl font-bold leading-tight">
             Manage your growers
             <br />
-            <span className="text-[#7cb342]">from one place.</span>
+            <span className="text-[#4f7f25]">from one place.</span>
           </h2>
-          <p className="mt-4 text-stone-100/70 max-w-md">
+          <p className="mt-4 text-stone-800/70 max-w-md">
             Issue QR sign-in badges and send system alerts to every HydroSense client.
           </p>
         </div>
-        <p className="relative text-xs text-stone-100/40">HydroSense Admin Console</p>
+        <p className="relative text-xs text-stone-800/40">HydroSense Admin Console</p>
       </div>
 
       {/* Form */}
@@ -327,23 +327,23 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
     <div className="min-h-screen bg-slate-100 text-slate-900 font-sans lg:flex">
       {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#132118] text-stone-50 flex flex-col transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen ${
+        className={`fixed inset-y-0 left-0 z-40 w-64 bg-[#f6f4ec] text-stone-900 flex flex-col transition-transform lg:translate-x-0 lg:sticky lg:top-0 lg:h-screen ${
           menuOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-          <div className="flex items-center gap-2 text-lg font-bold text-white">
+        <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200">
+          <div className="flex items-center gap-2 text-lg font-bold text-[#1f3324]">
             <Logo />
             <span>
-              Hydro<span className="text-[#b5cf8a]">Sense</span>
+              Hydro<span className="text-[#5a8a2e]">Sense</span>
             </span>
           </div>
-          <button className="lg:hidden text-stone-100/70" onClick={() => setMenuOpen(false)} aria-label="Close menu">
+          <button className="lg:hidden text-stone-800/70" onClick={() => setMenuOpen(false)} aria-label="Close menu">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="px-4 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-stone-100/40">
+        <div className="px-4 pt-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-stone-800/40">
           Admin
         </div>
         <nav className="px-3 flex flex-col gap-1">
@@ -353,8 +353,8 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
               onClick={() => go(item.id)}
               className={`flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium transition ${
                 section === item.id
-                  ? "bg-[#7cb342]/15 text-[#7cb342]"
-                  : "text-stone-100/70 hover:bg-white/5 hover:text-white"
+                  ? "bg-[#7cb342]/15 text-[#4f7f25]"
+                  : "text-stone-800/70 hover:bg-stone-500/5 hover:text-stone-900"
               }`}
             >
               {item.icon}
@@ -363,16 +363,16 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
           ))}
         </nav>
 
-        <div className="mt-auto p-3 border-t border-white/10 flex flex-col gap-1">
+        <div className="mt-auto p-3 border-t border-stone-200 flex flex-col gap-1">
           <Link
             href="/"
-            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-100/70 hover:bg-white/5 hover:text-white"
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-800/70 hover:bg-stone-500/5 hover:text-stone-900"
           >
             <ArrowLeft className="w-4.5 h-4.5" /> Back to app
           </Link>
           <button
             onClick={onLogout}
-            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-100/70 hover:bg-red-500/10 hover:text-red-300"
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-800/70 hover:bg-red-500/10 hover:text-red-600"
           >
             <LogOut className="w-4.5 h-4.5" /> Log out
           </button>
@@ -384,7 +384,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
 
       {/* Main */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-20 h-16 bg-white/90 backdrop-blur border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between">
+        <header className="sticky top-0 z-20 h-16 bg-stone-500/90 backdrop-blur border-b border-slate-200 px-4 lg:px-8 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button className="lg:hidden text-slate-600" onClick={() => setMenuOpen(true)} aria-label="Open menu">
               <Menu className="w-5 h-5" />
@@ -1040,7 +1040,7 @@ function CameraPreview({ host, port }: { host: string; port: number }) {
           </div>
         )}
         {state === "live" && (
-          <span className="absolute top-3 right-3 bg-red-600/90 text-white text-[10px] font-bold px-2 py-0.5 rounded">LIVE</span>
+          <span className="absolute top-3 right-3 bg-red-600/90 text-[#1f3324] text-[10px] font-bold px-2 py-0.5 rounded">LIVE</span>
         )}
       </div>
       <p className="mt-3 text-xs text-slate-500">

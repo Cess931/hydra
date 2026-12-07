@@ -158,13 +158,13 @@ export default function QrScanner({ onScan }: { onScan: (text: string) => void }
         </div>
       )}
       {cameraOn && !failed && (
-        <div className="absolute inset-[22%] border-2 border-dashed border-white/85" />
+        <div className="absolute inset-[22%] border-2 border-dashed border-stone-200" />
       )}
 
       {/* Status bar */}
       <div className="absolute left-3 right-3 bottom-3 bg-black/55 backdrop-blur-md px-3 py-2.5 text-center text-xs text-white flex items-center justify-center gap-2">
         {(status === "starting" || status === "scanning" || status === "decoding") && (
-          <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-white/80 border-t-transparent animate-spin" />
+          <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-stone-200 border-t-transparent animate-spin" />
         )}
         <span>{MESSAGES[status]}</span>
       </div>

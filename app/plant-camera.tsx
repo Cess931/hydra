@@ -220,7 +220,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
         {!live && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6">
-            <div className="w-14 h-14 rounded-2xl bg-[#7cb342]/10 border border-[#7cb342]/30 flex items-center justify-center text-[#7cb342]">
+            <div className="w-14 h-14 rounded-2xl bg-[#7cb342]/10 border border-[#7cb342]/30 flex items-center justify-center text-[#4f7f25]">
               {status === "loading" || status === "connecting" || status === "error" ? (
                 <span className="w-6 h-6 rounded-full border-2 border-[#7cb342] border-t-transparent animate-spin" />
               ) : status === "unassigned" ? (
@@ -229,17 +229,17 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
                 <Video className="w-7 h-7" />
               )}
             </div>
-            <p className="text-sm text-stone-100/80 max-w-sm">{message[status]}</p>
+            <p className="text-sm text-stone-800/80 max-w-sm">{message[status]}</p>
           </div>
         )}
 
-        {flash && <div className="absolute inset-0 bg-white/70 pointer-events-none" />}
+        {flash && <div className="absolute inset-0 bg-stone-500/70 pointer-events-none" />}
 
-        <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-[10px] font-mono text-stone-200">
+        <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-stone-200 text-[10px] font-mono text-stone-600">
           CAM 01{assigned ? ` · ${assigned.host}` : ""}
         </div>
         {live && (
-          <div className="absolute top-3 right-3 bg-red-600/80 text-white text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">
+          <div className="absolute top-3 right-3 bg-red-600/80 text-[#1f3324] text-[10px] font-bold px-2 py-0.5 rounded animate-pulse">
             LIVE
           </div>
         )}
@@ -259,7 +259,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
       </div>
 
       {saveError && (
-        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-200 text-xs">{saveError}</div>
+        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-700 text-xs">{saveError}</div>
       )}
 
       {/* Live plant analysis + this account's history */}
