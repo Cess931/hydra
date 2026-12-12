@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { X, ChevronRight, RefreshCw } from "lucide-react";
 import { tempGrade } from "./lib/temp-grade";
 
-type Readings = { pH: number; temp: number; ec: number };
+type Readings = { pH: number; temp: number; ec: number | null };
 export type HelperTarget = "home" | "analytics" | "cameras" | "alerts" | "reports";
 type Tip = { level: "good" | "warn"; text: string; go?: HelperTarget; action?: string };
 
@@ -22,7 +22,8 @@ function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
       : { level: "warn", text: `Water ${temp}°C is ${g.label.toLowerCase()}. ${g.action}`, go: "analytics", action: "See grading" },
   );
 
-  if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.`, go: "home", action: "Check nutrients" });
+  if (ec === null) tips.push({ level: "warn", text: "No EC reading. Check that the TDS probe is in the water.", go: "home", action: "Check sensor" });
+  else if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.`, go: "home", action: "Check nutrients" });
   else if (ec > 2.0) tips.push({ level: "warn", text: `Nutrients are strong (EC ${ec}). Top up with plain water.`, go: "home", action: "Check nutrients" });
   else tips.push({ level: "good", text: `Nutrient level (EC ${ec} mS/cm) looks good.`, go: "analytics", action: "See trends" });
 

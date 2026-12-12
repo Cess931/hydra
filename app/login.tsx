@@ -88,7 +88,7 @@ type UserData = {
 type Telemetry = {
   pH: number;
   temp: number;
-  ec: number;
+  ec: number | null; // null = sensors are live but the EC probe gives no reading
   waterLevel: number;
 };
 
@@ -267,13 +267,13 @@ export default function App({
 
         const newPH = Math.max(5.2, Math.min(6.5, parseFloat((prev.pH + deltaPH).toFixed(2))));
         const newTemp = Math.max(20.0, Math.min(28.0, parseFloat((prev.temp + deltaTemp).toFixed(1))));
-        const newEC = Math.max(0.8, Math.min(1.8, parseFloat((prev.ec + deltaEC).toFixed(2))));
+        const newEC = Math.max(0.8, Math.min(1.8, parseFloat(((prev.ec ?? 1.2) + deltaEC).toFixed(2))));
         const newWater = Math.max(50, Math.min(100, Math.round(prev.waterLevel + deltaWater)));
 
         return {
           pH: liveRef.current ? prev.pH : newPH,
           temp: liveRef.current ? prev.temp : newTemp,
-          ec: newEC,
+          ec: liveRef.current ? prev.ec : newEC,
           waterLevel: newWater,
         };
       });
@@ -292,7 +292,7 @@ export default function App({
     const pull = async () => {
       try {
         const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&hours=24`, { cache: "no-store" });
-        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null }[] };
+        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null }[] };
         if (stop || !series?.length) return;
         setTrendsLive(true);
         setChartData(
@@ -300,7 +300,7 @@ export default function App({
             time: new Date(p.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
             pH: p.ph ?? NaN,
             temp: p.temp ?? NaN,
-            EC: NaN,
+            EC: p.ec ?? NaN,
           })),
         );
       } catch {
@@ -315,7 +315,7 @@ export default function App({
     };
   }, [currentUser]);
 
-  // Real sensors (ESP32 dev kit): pH + water temperature override the simulation when fresh
+  // Real sensors (ESP32 dev kit): pH, water temperature and EC override the simulation when fresh
   const [liveSensors, setLiveSensors] = useState(false);
   useEffect(() => {
     if (!currentUser) return;
@@ -333,6 +333,7 @@ export default function App({
             ...prev,
             pH: latest.ph ?? prev.pH,
             temp: latest.temp ?? prev.temp,
+            ec: latest.ec ?? null,
           }));
           setLastUpdated(new Date(latest.created_at).toLocaleTimeString());
         }
@@ -341,7 +342,7 @@ export default function App({
       }
     };
     pull();
-    const timer = setInterval(pull, 1000); // the ESP32 uploads pH + temperature every second
+    const timer = setInterval(pull, 1000); // the ESP32 uploads pH, temperature and EC every second
     return () => {
       stop = true;
       clearInterval(timer);
@@ -392,7 +393,7 @@ export default function App({
           </div>
           <span className="justify-self-end flex items-center gap-2">
             <span
-              title={liveSensors ? "pH and temperature from your ESP32 sensors" : "Sensors offline - showing sample values"}
+              title={liveSensors ? "Live readings from your ESP32 sensors" : "Sensors offline - showing sample values"}
               className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f]" : "bg-white/10 text-white/60"}`}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#a8d46f] animate-pulse" : "bg-white/40"}`} />
@@ -438,7 +439,7 @@ export default function App({
               sensors={telemetry}
               sensorHistory={chartData
                 .filter((p) => !Number.isNaN(p.pH) && !Number.isNaN(p.temp))
-                .map((p) => ({ time: p.time, pH: p.pH, temp: p.temp, ec: Number.isNaN(p.EC) ? telemetry.ec : p.EC }))}
+                .map((p) => ({ time: p.time, pH: p.pH, temp: p.temp, ec: Number.isNaN(p.EC) ? null : p.EC }))}
             />
           )}
 
@@ -476,7 +477,7 @@ export default function App({
             onClick={() => setActiveTab("alerts")}
             badge={
               (liveSensors ? 0 : 1) +
-              [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp)].filter((x) => x.tone === "warn").length ||
+              [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp), ...(telemetry.ec === null ? [] : [readingStatus("ec", telemetry.ec)])].filter((x) => x.tone === "warn").length ||
               undefined
             }
           />
@@ -971,7 +972,7 @@ function HomeView({
 }) {
   const phStatus = readingStatus("pH", telemetry.pH);
   const tempStatus = readingStatus("temp", telemetry.temp);
-  const ecStatus = readingStatus("ec", telemetry.ec);
+  const ecStatus = telemetry.ec === null ? null : readingStatus("ec", telemetry.ec);
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Brand Header */}
@@ -1097,11 +1098,14 @@ function HomeView({
             <span className="text-xs text-stone-800/80 font-medium">EC / TDS</span>
           </div>
           <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
-            {telemetry.ec} <span className="text-xs font-sans font-normal text-stone-600">mS/cm</span>
+            {telemetry.ec ?? "--"} <span className="text-xs font-sans font-normal text-stone-600">mS/cm</span>
           </div>
-          {liveSensors ? (
-            <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200">
-              No sensor yet
+          {!ecStatus ? (
+            <span
+              title="Put the TDS probe in the water and check its wires: A to D35, + to 3V3, - to GND"
+              className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200"
+            >
+              No reading · check probe
             </span>
           ) : (
           <span title={ecStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(ecStatus.tone)}`}>
@@ -1238,7 +1242,7 @@ function AnalyticsView({
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#A855F7]" />
-            <span>EC (mS/cm){trendsLive && <span className="text-stone-400"> · no sensor yet</span>}</span>
+            <span>EC (mS/cm){chartData.every((p) => Number.isNaN(p.EC)) && <span className="text-stone-400"> · no readings yet</span>}</span>
           </div>
         </div>
 
@@ -1342,7 +1346,11 @@ function AnalyticsView({
         </div>
 
         {(() => {
-          const issues = [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp)].filter((x) => x.tone === "warn");
+          const issues = [
+            readingStatus("pH", telemetry.pH),
+            readingStatus("temp", telemetry.temp),
+            ...(telemetry.ec === null ? [] : [readingStatus("ec", telemetry.ec)]),
+          ].filter((x) => x.tone === "warn");
           const ok = issues.length === 0;
           return (
             <div className="flex items-start gap-3">
@@ -1445,6 +1453,16 @@ function AlertsView({
     time: when,
     type: t.tone === "good" ? "success" : "warning",
   });
+  if (telemetry.ec !== null) {
+    const ec = readingStatus("ec", telemetry.ec);
+    alerts.push({
+      id: 4,
+      title: ec.tone === "good" ? "EC is in range" : `EC is ${ec.label.toLowerCase()}`,
+      desc: ec.tone === "good" ? ec.tip : `${ec.tip} ${ec.label === "Low" ? "Add a bit more nutrient mix." : "Top up with plain water."}`,
+      time: when,
+      type: ec.tone === "good" ? "success" : "warning",
+    });
+  }
 
   return (
     <div className="space-y-4 animate-fadeIn">

@@ -65,6 +65,22 @@ create table if not exists public.email_log (
 );
 create index if not exists email_log_sent_idx on public.email_log (sent_at desc);
 
+-- Live water readings from the ESP32 (one row per second, kept 7 days) ------
+create table if not exists public.sensor_readings (
+  id         bigint generated always as identity primary key,
+  system_id  text not null references public.farmers(system_id) on delete cascade on update cascade,
+  ph         real,
+  temp       real,
+  ph_voltage real,
+  ec         real,  -- mS/cm at 25 C
+  ec_voltage real,
+  created_at timestamptz not null default now()
+);
+alter table public.sensor_readings add column if not exists ec real;
+alter table public.sensor_readings add column if not exists ec_voltage real;
+create index if not exists sensor_readings_system_time_idx on public.sensor_readings (system_id, created_at desc);
+alter table public.sensor_readings enable row level security;
+
 -- Lock everything down: only the server's service role key can access ------
 alter table public.farmers         enable row level security;
 alter table public.plant_readings  enable row level security;
