@@ -3,8 +3,8 @@ import { findBySystemId } from "../../lib/farmers";
 import { cameraAllowed, cameraKeyMatches } from "../../lib/camera-key";
 import { db } from "../../lib/supabase";
 
-// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4, TDS/EC on GPIO35).
-// POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage } (ec in mS/cm)
+// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4, TDS/EC on GPIO35, ultrasonic level on GPIO18/19).
+// POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } (ec in mS/cm, level in %, distance in cm)
 // GET (dashboard): ?systemId=HS-XXXXXX  -> { latest, history }
 
 type Reading = {
@@ -13,6 +13,8 @@ type Reading = {
   ec?: number | null; // missing until supabase/ec.sql has been run
   ph_voltage: number | null;
   ec_voltage?: number | null;
+  water_level?: number | null; // missing until supabase/water-level.sql has been run
+  water_distance?: number | null;
   created_at: string;
 };
 const memory = new Map<string, Reading[]>(); // local dev without Supabase
@@ -56,18 +58,24 @@ export async function POST(request: Request) {
     ph_voltage: num(body.phVoltage, 0, 5),
   };
   const ecRow = { ec: num(body.ec, 0, 20), ec_voltage: num(body.ecVoltage, 0, 5) };
-  if (row.ph === null && row.temp === null && ecRow.ec === null) return NextResponse.json({ error: "Send ph, temp and/or ec." }, { status: 400 });
+  const waterRow = { water_level: num(body.waterLevel, 0, 100), water_distance: num(body.waterDistance, 0, 600) };
+  const hasWater = waterRow.water_distance !== null;
+  if (row.ph === null && row.temp === null && ecRow.ec === null && !hasWater) return NextResponse.json({ error: "Send ph, temp, ec and/or waterDistance." }, { status: 400 });
 
   const sb = db();
   if (!sb) {
     const list = memory.get(systemId) ?? [];
-    list.push({ ...row, ...ecRow, created_at: new Date().toISOString() });
+    list.push({ ...row, ...ecRow, ...waterRow, created_at: new Date().toISOString() });
     memory.set(systemId, list.slice(-500));
     return NextResponse.json({ ok: true });
   }
-  let { error } = await sb.from("sensor_readings").insert({ ...row, ...ecRow });
-  // PGRST204 = the EC columns don't exist yet (supabase/ec.sql not run): still save pH and temperature
-  if (error?.code === "PGRST204") ({ error } = await sb.from("sensor_readings").insert(row));
+  // PGRST204 = a column doesn't exist yet (supabase/*.sql not run): still save the other readings
+  const attempts = [...(hasWater ? [{ ...row, ...ecRow, ...waterRow }] : []), { ...row, ...ecRow }, row];
+  let error = null;
+  for (const values of attempts) {
+    ({ error } = await sb.from("sensor_readings").insert(values));
+    if (error?.code !== "PGRST204") break;
+  }
   if (error) return NextResponse.json({ error: "Could not save reading." }, { status: 500 });
   scheduleCleanup(sb);
   return NextResponse.json({ ok: true });

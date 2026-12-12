@@ -147,7 +147,7 @@ export type PlantReport = {
     brownPct: number;
     image?: string; // jpeg data URL of the highlighted analysis
   };
-  sensors?: { pH?: number; temp?: number; ec?: number; waterLevel?: number };
+  sensors?: { pH?: number; temp?: number; ec?: number | null; waterLevel?: number | null }; // null = no reading
   systemId?: string;
 };
 
@@ -198,8 +198,8 @@ export async function sendPlantReport(
         <tr>
           ${sensorRow("pH", num(s.pH, 2))}
           ${sensorRow("Temp", `${num(s.temp)} °C`)}
-          ${sensorRow("EC", `${num(s.ec, 2)} mS/cm`)}
-          ${sensorRow("Water", `${num(s.waterLevel, 0)}%`)}
+          ${sensorRow("EC", s.ec == null ? "—" : `${num(s.ec, 2)} mS/cm`)}
+          ${sensorRow("Water", s.waterLevel == null ? "—" : `${num(s.waterLevel, 0)}%`)}
         </tr>
       </table>
       ${leaf?.image ? `<p style="margin:0 0 16px;font-size:12px;color:#6fa3ad;">The highlighted leaf photo is attached (amber = drying, red = dried).</p>` : ""}

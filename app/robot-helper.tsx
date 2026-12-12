@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { X, ChevronRight, RefreshCw } from "lucide-react";
 import { tempGrade } from "./lib/temp-grade";
+import { ecGrade } from "./lib/ec-grade";
+import { waterGrade } from "./lib/water-grade";
 
-type Readings = { pH: number; temp: number; ec: number | null };
+type Readings = { pH: number; temp: number; ec: number | null; waterLevel: number | null };
 export type HelperTarget = "home" | "analytics" | "cameras" | "alerts" | "reports";
 type Tip = { level: "good" | "warn"; text: string; go?: HelperTarget; action?: string };
 
 // Simple care rules for leafy greens (lettuce) in hydroponics
-function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
+function tipsFor({ pH, temp, ec, waterLevel }: Readings, name: string): Tip[] {
   const tips: Tip[] = [];
   if (pH < 5.5) tips.push({ level: "warn", text: `pH is low (${pH}). Add a little pH Up to reach 5.5–6.5.`, go: "home", action: "Check water" });
   else if (pH > 6.5) tips.push({ level: "warn", text: `pH is high (${pH}). Add a little pH Down to reach 5.5–6.5.`, go: "home", action: "Check water" });
@@ -23,9 +25,16 @@ function tipsFor({ pH, temp, ec }: Readings, name: string): Tip[] {
   );
 
   if (ec === null) tips.push({ level: "warn", text: "No EC reading. Check that the TDS probe is in the water.", go: "home", action: "Check sensor" });
-  else if (ec < 0.8) tips.push({ level: "warn", text: `Nutrients are weak (EC ${ec}). Add a bit more nutrient mix.`, go: "home", action: "Check nutrients" });
-  else if (ec > 2.0) tips.push({ level: "warn", text: `Nutrients are strong (EC ${ec}). Top up with plain water.`, go: "home", action: "Check nutrients" });
-  else tips.push({ level: "good", text: `Nutrient level (EC ${ec} mS/cm) looks good.`, go: "analytics", action: "See trends" });
+  else {
+    const e = ecGrade(ec);
+    const text = `EC ${ec} mS/cm is ${e.label.toLowerCase()}. ${e.message}`;
+    tips.push(e.ok ? { level: "good", text, go: "analytics", action: "See trends" } : { level: "warn", text, go: "home", action: "Check nutrients" });
+  }
+
+  if (waterLevel !== null) {
+    const w = waterGrade(waterLevel);
+    tips.push({ level: w.ok ? "good" : "warn", text: `Water level ${waterLevel}% is ${w.label.toLowerCase()}. ${w.message}`, go: "home", action: "Check water" });
+  }
 
   const warnings = tips.filter((t) => t.level === "warn").length;
   tips.unshift(

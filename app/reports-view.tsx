@@ -1,5 +1,7 @@
 "use client";
 
+import { EC_OPTIMAL, ecGrade } from "./lib/ec-grade";
+import { waterGrade } from "./lib/water-grade";
 import { useCallback, useEffect, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Activity, Download, Droplets, FileText, Leaf, Printer, Thermometer, TrendingDown, TrendingUp, Zap } from "lucide-react";
@@ -26,7 +28,7 @@ type Report = {
   worst: { t: number; health: number; dryness: number } | null;
   best: { t: number; health: number; dryness: number } | null;
 };
-type Sensors = { pH: number; temp: number; ec: number | null; waterLevel: number };
+type Sensors = { pH: number; temp: number; ec: number | null; waterLevel: number | null };
 type SensorPoint = { time: string; pH: number; temp: number; ec: number | null };
 type User = { name: string; email: string; systemId: string };
 
@@ -52,8 +54,15 @@ const fmtFull = (t: number) => new Date(t).toLocaleString([], { dateStyle: "medi
 
 function sensorStatus(key: keyof Sensors, v: number | null) {
   if (v === null) return { label: "No reading", cls: "text-stone-500" };
-  const ok =
-    key === "pH" ? v >= 5.5 && v <= 6.5 : key === "temp" ? v >= 18 && v <= 26 : key === "ec" ? v >= 0.8 && v <= 2 : v >= 30;
+  if (key === "ec") {
+    const g = ecGrade(v);
+    return { label: g.label, cls: g.ok ? "text-[#4f7f25]" : "text-orange-600" };
+  }
+  if (key === "waterLevel") {
+    const g = waterGrade(v);
+    return { label: g.label, cls: g.ok ? "text-[#4f7f25]" : "text-orange-600" };
+  }
+  const ok = key === "pH" ? v >= 5.5 && v <= 6.5 : v >= 18 && v <= 26;
   return ok ? { label: "Normal", cls: "text-[#4f7f25]" } : { label: "Check", cls: "text-orange-600" };
 }
 
@@ -333,8 +342,8 @@ export default function ReportsView({
             })}
           </div>
           <p className="text-[10px] text-stone-600/40 mt-3">
-            Targets: pH 5.5–6.5 · Temp 18–26 °C · EC 0.8–2.0 mS/cm. Water level is a sample value; pH,
-            temperature and EC are live while the ESP32 is online.
+            Targets: pH 5.5–6.5 · Temp 18–26 °C · EC {EC_OPTIMAL}. Readings are live while the
+            ESP32 is online.
           </p>
         </div>
       </div>
