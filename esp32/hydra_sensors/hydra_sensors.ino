@@ -165,6 +165,45 @@ void connectWifi() {
   Serial.println(WiFi.status() == WL_CONNECTED ? " ok " + WiFi.localIP().toString() : " failed");
 }
 
+// Uploads run in the background on core 0 so a slow request never delays the next measurement.
+// One request takes about 0.9 s, so two uploaders share the queue to keep up with 1 reading/s.
+struct Sample { float v, ph, temp; bool phOk, tempOk; unsigned long at; };
+const int UPLOADERS = 2;
+const unsigned long MAX_AGE_MS = 5000;  // the site stamps arrival time, so never send old readings as new
+QueueHandle_t samples;
+
+void uploadTask(void* arg) {
+  const int id = (int)(intptr_t)arg;
+  // Keep the HTTPS connection open between uploads: a new TLS handshake each time is too slow
+  WiFiClientSecure client;
+  HTTPClient http;
+  client.setInsecure();
+  http.setReuse(true);
+  http.setTimeout(3000);
+  const String url = String(SITE) + "/api/sensor-data?systemId=" + SYSTEM_ID + "&key=" + DEVICE_KEY;
+  for (;;) {
+    if (WiFi.status() != WL_CONNECTED) {
+      if (id == 0) connectWifi();  // only one task reconnects
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+    Sample s;
+    if (xQueueReceive(samples, &s, pdMS_TO_TICKS(1000)) != pdTRUE) continue;
+    if (millis() - s.at > MAX_AGE_MS) continue;
+
+    String body = "{\"phVoltage\":" + String(s.v, 3);
+    if (s.phOk) body += ",\"ph\":" + String(s.ph, 2);
+    if (s.tempOk) body += ",\"temp\":" + String(s.temp, 2);
+    body += "}";
+    if (http.begin(client, url)) {
+      http.addHeader("Content-Type", "application/json");
+      int code = http.POST(body);
+      Serial.printf("upload: %d %s\n", code, code == 200 ? "" : http.getString().c_str());
+      http.end();
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(50);
@@ -179,14 +218,20 @@ void setup() {
   tempCount = tempSensor.getDeviceCount();
   Serial.printf("DS18B20 found: %d%s\n", tempCount, tempCount ? "" : "  (check DAT->D4, VCC->3V3, GND)");
   connectWifi();
+  samples = xQueueCreate(5, sizeof(Sample));
+  for (int i = 0; i < UPLOADERS; i++)
+    xTaskCreatePinnedToCore(uploadTask, "upload", 12288, (void*)(intptr_t)i, 1, nullptr, 0);
 }
 
 void loop() {
   handleSerial();
 
-  static unsigned long last = 0;
-  if (millis() - last < SEND_EVERY_MS) return;
-  last = millis();
+  // Fixed schedule: add exactly 1 s each time so delays never add up
+  static unsigned long last = millis();
+  if (millis() - last < SEND_EVERY_MS) { delay(1); return; }
+  last += SEND_EVERY_MS;
+  if (millis() - last >= SEND_EVERY_MS) last = millis();  // fell behind (e.g. calibrating): start again from now
+  const unsigned long at = millis();
 
   if (!tempCount) {  // hot-plug retry
     tempSensor.begin();
@@ -208,25 +253,11 @@ void loop() {
   Serial.printf("V=%.3f (raw %.3f)  pH=%.2f%s  temp=%s\n", v, raw, ph, phOk ? "" : " (check pH wiring)",
                 tempOk ? String(t, 2).c_str() : "no sensor");
 
-  connectWifi();
-  if (WiFi.status() != WL_CONNECTED) return;
-
-  String body = "{\"phVoltage\":" + String(v, 3);
-  if (phOk) body += ",\"ph\":" + String(ph, 2);
-  if (tempOk) body += ",\"temp\":" + String(t, 2);
-  body += "}";
   if (!phOk && !tempOk) return;
-
-  // Keep one HTTPS connection open between uploads: a new TLS handshake every second is too slow
-  static WiFiClientSecure client;
-  static HTTPClient http;
-  static bool clientReady = false;
-  if (!clientReady) { client.setInsecure(); http.setReuse(true); http.setTimeout(3000); clientReady = true; }
-  String url = String(SITE) + "/api/sensor-data?systemId=" + SYSTEM_ID + "&key=" + DEVICE_KEY;
-  if (http.begin(client, url)) {
-    http.addHeader("Content-Type", "application/json");
-    int code = http.POST(body);
-    Serial.printf("upload: %d %s\n", code, code == 200 ? "" : http.getString().c_str());
-    http.end();
+  Sample s = { v, ph, t, phOk, tempOk, at };
+  if (xQueueSend(samples, &s, 0) != pdTRUE) {  // full (no Wi-Fi): drop the oldest reading
+    Sample old;
+    xQueueReceive(samples, &old, 0);
+    xQueueSend(samples, &s, 0);
   }
 }
