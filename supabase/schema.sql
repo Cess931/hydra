@@ -74,10 +74,14 @@ create table if not exists public.sensor_readings (
   ph_voltage real,
   ec         real,  -- mS/cm at 25 C
   ec_voltage real,
+  water_level real,    -- percent full
+  water_distance real, -- cm from sensor to water
   created_at timestamptz not null default now()
 );
 alter table public.sensor_readings add column if not exists ec real;
 alter table public.sensor_readings add column if not exists ec_voltage real;
+alter table public.sensor_readings add column if not exists water_level real;
+alter table public.sensor_readings add column if not exists water_distance real;
 create index if not exists sensor_readings_system_time_idx on public.sensor_readings (system_id, created_at desc);
 alter table public.sensor_readings enable row level security;
 

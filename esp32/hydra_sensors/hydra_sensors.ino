@@ -2,7 +2,9 @@
 //   pH board (PH-4502C)  Po -> D34, V+ -> 3V3, G -> GND
 //   DS18B20 adapter      DAT -> D4, VCC -> 3V3, GND -> GND  (adapter has its own pull-up)
 //   TDS/EC board (analog) A -> D35, + -> 3V3, - -> GND
-// Sends { ph, temp, ec, phVoltage, ecVoltage } to the HydroSense site every 1 s.
+//   Ultrasonic HC-SR04   VCC -> VIN (5V), TRIG -> D18, GND -> GND,
+//                        ECHO -> 1k -> D19, and D19 -> 2k -> GND  (ECHO is 5 V: never wire it straight to D19)
+// Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } to the HydroSense site every 1 s.
 //
 // Calibration is stored in the ESP32 flash (survives power loss).
 // Calibrate from Serial Monitor (115200, "Newline"):
@@ -12,6 +14,7 @@
 //   tref 24.8 -> water temp from a trusted thermometer; saves the offset
 //   toff 0    -> set the temperature offset directly (e.g. toff -0.3)
 //   ecal 1413  -> TDS probe in a known EC solution (uS/cm at 25 C); saves the correction factor
+//   tank 40 5  -> water level: cm from sensor to the water when empty, then when full (tank 0 0 clears it)
 //   show  -> print calibration
 //   reset -> back to defaults
 //
@@ -34,6 +37,8 @@ const char* SITE          = "https://hydra-five-blue.vercel.app";
 const int PH_PIN   = 34;
 const int TEMP_PIN = 4;
 const int EC_PIN   = 35;
+const int TRIG_PIN = 18;
+const int ECHO_PIN = 19;
 const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and EC every second
 
 // Defaults for PH-4502C powered from 3V3 (about 1.43 V in neutral water)
@@ -45,6 +50,7 @@ float ph7Voltage = DEFAULT_PH7_V;
 float phSlope    = DEFAULT_SLOPE;
 float tempOffset = 0.0f;   // added to every DS18B20 reading
 float ecFactor   = 1.0f;   // EC correction from 'ecal'
+float tankEmpty  = 0, tankFull = 0;  // cm from sensor to water, from 'tank'
 float lastTemp   = NAN;    // smoothed value
 float rawTemp    = NAN;    // last raw median
 
@@ -69,6 +75,35 @@ float readVolts(int pin, int N) {
 }
 float readPhVoltage() { return readVolts(PH_PIN, 100); }  // ~0.2 s
 
+// Last 15 readings (one per second). The median ignores spikes from loose contacts, pumps or moving a probe.
+struct Window {
+  float v[15];
+  int n = 0, next = 0;
+  void clear() { n = next = 0; }
+  void add(float x) { v[next] = x; next = (next + 1) % 15; if (n < 15) n++; }
+  int sorted(float* a, int last) {  // the newest 'last' readings, in order of size
+    int k = min(last, n);
+    for (int i = 0; i < k; i++) a[i] = v[(next - 1 - i + 15) % 15];
+    for (int i = 1; i < k; i++)
+      for (int j = i; j > 0 && a[j - 1] > a[j]; j--) { float t = a[j]; a[j] = a[j - 1]; a[j - 1] = t; }
+    return k;
+  }
+  float median(int last) { float a[15]; int k = sorted(a, last); return k ? a[k / 2] : NAN; }
+  float spread() { float a[15]; int k = sorted(a, 15); return k < 15 ? NAN : a[12] - a[2]; }  // ignores 2 spikes each side
+};
+Window phWindow, ecWindow, levelWindow;
+
+// HC-SR04: distance to the water in cm, or NAN when there is no echo. At most ~25 ms.
+float readDistance() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(3);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  float cm = pulseIn(ECHO_PIN, HIGH, 25000) * 0.0173f;  // speed of sound at ~25 C, there and back
+  return cm >= 2 && cm <= 400 ? cm : NAN;
+}
+
 // Analog TDS board (Gravity / TDS Meter V1.0): standard curve, compensated to 25 C. Returns uS/cm.
 float toEc(float v, float tempC) {
   float t = isnan(tempC) ? 25.0f : constrain(tempC, 0.0f, 60.0f);
@@ -78,12 +113,6 @@ float toEc(float v, float tempC) {
 // The ESP32 cannot measure below ~0.14 V (dry probe or loose wire); the board's own maximum is 2.3 V
 bool ecVoltageOk(float v) { return v > 0.17f && v < 2.45f; }
 
-float smoothEcV = NAN;  // ~5 s average, follows a real change straight away
-float smoothEcVoltage(float v) {
-  if (isnan(smoothEcV) || fabs(v - smoothEcV) > 0.15f) smoothEcV = v;
-  else smoothEcV += (v - smoothEcV) / 5.0f;
-  return smoothEcV;
-}
 
 // pH electrode slope follows the Nernst equation: -59.16 mV/pH at 25 C, scaled by absolute temperature.
 // phSlope is calibrated at 25 C; correct it for the real water temperature from the DS18B20.
@@ -94,7 +123,7 @@ float toPh(float v, float tempC) {
 }
 
 // The PH-4502C output wanders +-0.1 V; average over ~1 minute (60 readings x 1 s),
-// but follow a real change (>0.25 V jump) straight away.
+// but follow a real change (>0.25 V jump that lasts ~4 s) straight away.
 float smoothV = NAN;
 float smoothPhVoltage(float v) {
   if (isnan(smoothV) || fabs(v - smoothV) > 0.25f) smoothV = v;
@@ -108,6 +137,8 @@ void loadCalibration() {
   phSlope    = prefs.getFloat("slope", DEFAULT_SLOPE);
   tempOffset = prefs.getFloat("toff", 0.0f);
   ecFactor   = prefs.getFloat("eck", 1.0f);
+  tankEmpty  = prefs.getFloat("tempty", 0);
+  tankFull   = prefs.getFloat("tfull", 0);
 }
 
 // DS18B20 at 12-bit (0.0625 C steps) needs 750 ms per conversion, so it runs in the background:
@@ -128,7 +159,7 @@ bool readTemp(float& out) {
 }
 
 void showCalibration() {
-  Serial.printf("Calibration: pH7 = %.3f V, slope = %.3f pH/V, temp offset = %+.2f C, EC factor = %.3f\n", ph7Voltage, phSlope, tempOffset, ecFactor);
+  Serial.printf("Calibration: pH7 = %.3f V, slope = %.3f pH/V, temp offset = %+.2f C, EC factor = %.3f, tank empty %.1f cm / full %.1f cm\n", ph7Voltage, phSlope, tempOffset, ecFactor, tankEmpty, tankFull);
 }
 
 void handleSerial() {
@@ -148,20 +179,34 @@ void handleSerial() {
     showCalibration();
     return;
   }
+  if (cmd.startsWith("tank ")) {
+    float e = 0, f = 0;
+    bool ok = sscanf(cmd.c_str(), "tank %f %f", &e, &f) == 2 && ((e == 0 && f == 0) || (f >= 2 && e > f + 2 && e <= 400));
+    if (!ok) { Serial.println("Use: tank <empty cm> <full cm>, e.g. tank 40 5 (empty must be the bigger number)"); return; }
+    tankEmpty = e;
+    tankFull = f;
+    prefs.putFloat("tempty", e);
+    prefs.putFloat("tfull", f);
+    showCalibration();
+    return;
+  }
   if (cmd.startsWith("ecal ")) {
     float ref = cmd.substring(5).toFloat();  // uS/cm
-    float ev = readVolts(EC_PIN, 100);
+    float ev = ecWindow.median(15), spread = ecWindow.spread();
+    if (isnan(spread) || spread > 0.1f * ev) { Serial.println("EC is not steady yet - keep the probe still for 20 s, then try again"); return; }
     if (!ecVoltageOk(ev) || ref < 100 || ref > 5000) { Serial.println("EC: no valid reading, or the reference is not 100-5000 uS/cm"); return; }
     float k = ref / toEc(ev, lastTemp);
     if (k < 0.5f || k > 2.0f) { Serial.printf("EC factor %.2f is too far off - check the probe and solution\n", k); return; }
     ecFactor = k;
     prefs.putFloat("eck", ecFactor);
-    smoothEcV = NAN;
     showCalibration();
     return;
   }
-  float v = 0;
-  for (int i = 0; i < 5; i++) v += readPhVoltage() / 5;  // steady reading for calibration
+  float v = phWindow.median(15);  // steady reading for calibration
+  if (cmd.startsWith("cal")) {
+    float spread = phWindow.spread();
+    if (isnan(spread) || spread > 0.05f) { Serial.println("pH is not steady yet - keep the probe still for 20 s, then try again"); return; }
+  }
   float tc = isnan(lastTemp) ? 25.0f : lastTemp;
   if (cmd == "cal4" || cmd == "cal10") v = ph7Voltage + (v - ph7Voltage) * 298.15f / (tc + 273.15f);  // store slope at 25 C
   smoothV = NAN;
@@ -180,10 +225,11 @@ void handleSerial() {
     phSlope = DEFAULT_SLOPE;
     tempOffset = 0;
     ecFactor = 1.0f;
+    tankEmpty = tankFull = 0;
     prefs.clear();
     Serial.println("Calibration reset");
   } else if (cmd != "show") {
-    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, ecal <uS/cm>, show, reset");
+    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, ecal <uS/cm>, tank <empty> <full>, show, reset");
     return;
   }
   showCalibration();
@@ -203,7 +249,8 @@ void connectWifi() {
 
 // Uploads run in the background on core 0 so a slow request never delays the next measurement.
 // One request takes about 0.9 s, so two uploaders share the queue to keep up with 1 reading/s.
-struct Sample { float v, ph, temp, ecV, ec; bool phOk, tempOk, ecOk; unsigned long at; };
+struct Sample { float v, ph, temp, ecV, ec, dist, level;  // dist/level: NAN = none
+                bool phOk, tempOk, ecOk; unsigned long at; };
 const int UPLOADERS = 2;
 const unsigned long MAX_AGE_MS = 5000;  // the site stamps arrival time, so never send old readings as new
 QueueHandle_t samples;
@@ -231,6 +278,8 @@ void uploadTask(void* arg) {
     if (s.phOk) body += ",\"ph\":" + String(s.ph, 2);
     if (s.tempOk) body += ",\"temp\":" + String(s.temp, 2);
     if (s.ecOk) body += ",\"ec\":" + String(s.ec, 2);
+    if (!isnan(s.dist)) body += ",\"waterDistance\":" + String(s.dist, 1);
+    if (!isnan(s.level)) body += ",\"waterLevel\":" + String(s.level, 0);
     body += "}";
     if (http.begin(client, url)) {
       http.addHeader("Content-Type", "application/json");
@@ -245,9 +294,11 @@ void setup() {
   Serial.begin(115200);
   Serial.setTimeout(50);
   delay(300);
-  Serial.println("\nHydroSense sensors: pH D34, temp D4, EC D35");
+  Serial.println("\nHydroSense sensors: pH D34, temp D4, EC D35, water level D18/D19");
   analogSetPinAttenuation(PH_PIN, ADC_11db);
   analogSetPinAttenuation(EC_PIN, ADC_11db);
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT_PULLDOWN);  // reads 0 when nothing is connected
   loadCalibration();
   showCalibration();
   tempSensor.begin();
@@ -285,21 +336,30 @@ void loop() {
 
   float raw = readPhVoltage();
   bool phOk = raw > 0.05f && raw < 3.05f;  // 0 = wire loose, 3.1 = input over range
-  float v  = phOk ? smoothPhVoltage(raw) : raw;
+  if (phOk) phWindow.add(raw); else { phWindow.clear(); smoothV = NAN; }
+  float v  = phOk ? smoothPhVoltage(phWindow.median(7)) : raw;
   float ph = toPh(v, tempOk ? t : NAN);
 
-  float ecRaw = readVolts(EC_PIN, 30);
+  float ecRaw = readVolts(EC_PIN, 50);  // 0.1 s = whole cycles of 50 and 60 Hz mains hum
   bool ecOk = ecVoltageOk(ecRaw);
-  float ecV = ecOk ? smoothEcVoltage(ecRaw) : ecRaw;
-  if (!ecOk) smoothEcV = NAN;
+  if (ecOk) ecWindow.add(ecRaw); else ecWindow.clear();
+  float ecV = ecOk ? ecWindow.median(15) : ecRaw;
   float ec = toEc(ecV, tempOk ? t : NAN) * ecFactor / 1000.0f;  // mS/cm
 
+  static int missed = 0;
+  float d = readDistance();
+  if (!isnan(d)) { levelWindow.add(d); missed = 0; }
+  else if (++missed > 5) levelWindow.clear();  // a few lost echoes are normal (waves, splashes)
+  float dist = levelWindow.n >= 3 ? levelWindow.median(15) : NAN;
+  float level = !isnan(dist) && tankEmpty > tankFull ? constrain((tankEmpty - dist) / (tankEmpty - tankFull) * 100.0f, 0.0f, 100.0f) : NAN;
+
+  Serial.printf("water=%s  ", isnan(dist) ? "no sensor" : (String(dist, 1) + " cm" + (isnan(level) ? "" : " " + String(level, 0) + "%")).c_str());
   Serial.printf("EC=%s (%.3f V)  ", ecOk ? String(ec, 2).c_str() : "no reading", ecRaw);
   Serial.printf("V=%.3f (raw %.3f)  pH=%.2f%s  temp=%s\n", v, raw, ph, phOk ? "" : " (check pH wiring)",
                 tempOk ? String(t, 2).c_str() : "no sensor");
 
-  if (!phOk && !tempOk && !ecOk) return;
-  Sample s = { v, ph, t, ecV, ec, phOk, tempOk, ecOk, at };
+  if (!phOk && !tempOk && !ecOk && isnan(dist)) return;
+  Sample s = { v, ph, t, ecV, ec, dist, level, phOk, tempOk, ecOk, at };
   if (xQueueSend(samples, &s, 0) != pdTRUE) {  // full (no Wi-Fi): drop the oldest reading
     Sample old;
     xQueueReceive(samples, &old, 0);

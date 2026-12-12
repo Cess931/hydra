@@ -5,6 +5,8 @@ import hydraLogo from "../hydralogo.png";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
 import { TEMP_GRADES, tempGrade } from "./lib/temp-grade";
+import { ecGrade, ecToPpm } from "./lib/ec-grade";
+import { waterGrade } from "./lib/water-grade";
 import PlantCamera from "./plant-camera";
 import LeafHealth from "./leaf-health";
 import SavedSnapshots from "./saved-snapshots";
@@ -28,6 +30,7 @@ import {
   LogOut,
   Wifi,
   Droplets,
+  Waves,
   Thermometer,
   Zap,
   CheckCircle2,
@@ -89,7 +92,8 @@ type Telemetry = {
   pH: number;
   temp: number;
   ec: number | null; // null = sensors are live but the EC probe gives no reading
-  waterLevel: number;
+  waterLevel: number | null; // percent full; null = no reading or tank size not set
+  waterDistance: number | null; // cm from the ultrasonic sensor to the water
 };
 
 // Target ranges for leafy greens; shared by the cards, anomaly check and alerts
@@ -99,8 +103,12 @@ function readingStatus(kind: "pH" | "temp" | "ec", v: number): { label: string; 
     const g = tempGrade(v);
     return { label: g.label, tone: g.ok ? "good" : "warn", tip: `Water ${v}°C is ${g.label.toLowerCase()} (${g.range}). ${g.meaning} ${g.action}` };
   }
-  const r = { pH: [5.5, 6.5], temp: [18, 26], ec: [0.8, 2.0] }[kind];
-  const name = { pH: "pH", temp: "Water temperature", ec: "EC" }[kind];
+  if (kind === "ec") {
+    const g = ecGrade(v);
+    return { label: g.label, tone: g.ok ? "good" : "warn", tip: `EC ${v} mS/cm is ${g.label.toLowerCase()} (${g.range}). ${g.message}` };
+  }
+  const r = [5.5, 6.5];
+  const name = "pH";
   if (v < r[0]) return { label: "Low", tone: "warn", tip: `${name} ${v} is below ${r[0]}–${r[1]}.` };
   if (v > r[1]) return { label: "High", tone: "warn", tip: `${name} ${v} is above ${r[0]}–${r[1]}.` };
   return { label: "Normal", tone: "good", tip: `${name} ${v} is within ${r[0]}–${r[1]}.` };
@@ -231,6 +239,7 @@ export default function App({
     temp: 24.5,
     ec: 1.2,
     waterLevel: 78,
+    waterDistance: null,
   });
 
   // Remember where the user is
@@ -268,13 +277,14 @@ export default function App({
         const newPH = Math.max(5.2, Math.min(6.5, parseFloat((prev.pH + deltaPH).toFixed(2))));
         const newTemp = Math.max(20.0, Math.min(28.0, parseFloat((prev.temp + deltaTemp).toFixed(1))));
         const newEC = Math.max(0.8, Math.min(1.8, parseFloat(((prev.ec ?? 1.2) + deltaEC).toFixed(2))));
-        const newWater = Math.max(50, Math.min(100, Math.round(prev.waterLevel + deltaWater)));
+        const newWater = Math.max(50, Math.min(100, Math.round((prev.waterLevel ?? 78) + deltaWater)));
 
         return {
           pH: liveRef.current ? prev.pH : newPH,
           temp: liveRef.current ? prev.temp : newTemp,
           ec: liveRef.current ? prev.ec : newEC,
-          waterLevel: newWater,
+          waterLevel: liveRef.current ? prev.waterLevel : newWater,
+          waterDistance: liveRef.current ? prev.waterDistance : null,
         };
       });
 
@@ -334,6 +344,8 @@ export default function App({
             pH: latest.ph ?? prev.pH,
             temp: latest.temp ?? prev.temp,
             ec: latest.ec ?? null,
+            waterLevel: latest.water_level == null ? null : Math.round(latest.water_level),
+            waterDistance: latest.water_distance ?? null,
           }));
           setLastUpdated(new Date(latest.created_at).toLocaleTimeString());
         }
@@ -477,7 +489,7 @@ export default function App({
             onClick={() => setActiveTab("alerts")}
             badge={
               (liveSensors ? 0 : 1) +
-              [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp), ...(telemetry.ec === null ? [] : [readingStatus("ec", telemetry.ec)])].filter((x) => x.tone === "warn").length ||
+              [readingStatus("pH", telemetry.pH), readingStatus("temp", telemetry.temp), ...(telemetry.ec === null ? [] : [readingStatus("ec", telemetry.ec)])].filter((x) => x.tone === "warn").length + (telemetry.waterLevel !== null && !waterGrade(telemetry.waterLevel).ok ? 1 : 0) ||
               undefined
             }
           />
@@ -529,7 +541,7 @@ export default function App({
         </nav>
       </div>
 
-      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec }} name={currentUser.name} onNavigate={(tab) => setActiveTab(tab)} />
+      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec, waterLevel: telemetry.waterLevel }} name={currentUser.name} onNavigate={(tab) => setActiveTab(tab)} />
 
       {profileOpen && (
         <ProfileModal
@@ -972,7 +984,8 @@ function HomeView({
 }) {
   const phStatus = readingStatus("pH", telemetry.pH);
   const tempStatus = readingStatus("temp", telemetry.temp);
-  const ecStatus = telemetry.ec === null ? null : readingStatus("ec", telemetry.ec);
+  const ec = telemetry.ec === null ? null : ecGrade(telemetry.ec);
+  const water = telemetry.waterLevel === null ? null : waterGrade(telemetry.waterLevel);
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* Brand Header */}
@@ -1033,7 +1046,7 @@ function HomeView({
         </div>
       </div>
 
-      {/* Water Quality: pH, Temperature, EC/TDS */}
+      {/* Water Quality: pH, Temperature, EC/TDS, Water level */}
       <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/20 backdrop-blur-md">
       <div className="flex items-center gap-2 mb-3">
         <Droplets className="w-4 h-4 text-[#6b9a3d]" />
@@ -1047,7 +1060,7 @@ function HomeView({
           {liveSensors ? "Live · ESP32" : "Sensors offline · sample values"}
         </span>
       </div>
-      <div className="grid grid-cols-3 gap-3 lg:gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {/* pH Card */}
         <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
           <div className="flex items-center gap-2 mb-1">
@@ -1100,7 +1113,8 @@ function HomeView({
           <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
             {telemetry.ec ?? "--"} <span className="text-xs font-sans font-normal text-stone-600">mS/cm</span>
           </div>
-          {!ecStatus ? (
+          {telemetry.ec !== null && <div className="text-xs text-stone-600 mb-1.5">≈ {ecToPpm(telemetry.ec)} ppm TDS</div>}
+          {!ec ? (
             <span
               title="Put the TDS probe in the water and check its wires: A to D35, + to 3V3, - to GND"
               className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200"
@@ -1108,9 +1122,41 @@ function HomeView({
               No reading · check probe
             </span>
           ) : (
-          <span title={ecStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(ecStatus.tone)}`}>
-              {ecStatus.label}
-            </span>
+            <>
+              <span title={ec.range} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${ec.badge}`}>
+                {ec.label}
+              </span>
+              <p className="text-[11px] text-stone-600 leading-snug mt-1.5">{ec.message}</p>
+            </>
+          )}
+        </div>
+
+        {/* Water Level Card */}
+        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
+          <div className="flex items-center gap-2 mb-1">
+            <Waves className="w-5 h-5 text-[#6b9a3d]" />
+            <span className="text-xs text-stone-800/80 font-medium">Water Level</span>
+          </div>
+          <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
+            {telemetry.waterLevel ?? "--"} <span className="text-xs font-sans font-normal text-stone-600">%</span>
+          </div>
+          {water && telemetry.waterLevel !== null ? (
+            <>
+              <div className="h-1.5 rounded-full bg-stone-200 overflow-hidden mb-2">
+                <div className={`h-full rounded-full ${water.bar}`} style={{ width: `${telemetry.waterLevel}%` }} />
+              </div>
+              <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${water.badge}`}>{water.label}</span>
+              <p className="text-[11px] text-stone-600 leading-snug mt-1.5">{water.message}</p>
+            </>
+          ) : (
+            <>
+              <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200">
+                {telemetry.waterDistance === null ? "No reading yet" : "Tank size not set"}
+              </span>
+              {telemetry.waterDistance !== null && (
+                <p className="text-[11px] text-stone-600 leading-snug mt-1.5">Water is {telemetry.waterDistance} cm below the sensor.</p>
+              )}
+            </>
           )}
         </div>
       </div>
@@ -1458,9 +1504,19 @@ function AlertsView({
     alerts.push({
       id: 4,
       title: ec.tone === "good" ? "EC is in range" : `EC is ${ec.label.toLowerCase()}`,
-      desc: ec.tone === "good" ? ec.tip : `${ec.tip} ${ec.label === "Low" ? "Add a bit more nutrient mix." : "Top up with plain water."}`,
+      desc: ec.tip,
       time: when,
       type: ec.tone === "good" ? "success" : "warning",
+    });
+  }
+  if (telemetry.waterLevel !== null) {
+    const w = waterGrade(telemetry.waterLevel);
+    alerts.push({
+      id: 5,
+      title: `Water level: ${w.label} (${telemetry.waterLevel}%)`,
+      desc: w.message,
+      time: when,
+      type: w.ok ? "success" : "warning",
     });
   }
 
