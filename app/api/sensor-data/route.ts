@@ -3,11 +3,18 @@ import { findBySystemId } from "../../lib/farmers";
 import { cameraAllowed, cameraKeyMatches } from "../../lib/camera-key";
 import { db } from "../../lib/supabase";
 
-// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4).
-// POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, phVoltage }
+// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4, TDS/EC on GPIO35).
+// POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage } (ec in mS/cm)
 // GET (dashboard): ?systemId=HS-XXXXXX  -> { latest, history }
 
-type Reading = { ph: number | null; temp: number | null; ph_voltage: number | null; created_at: string };
+type Reading = {
+  ph: number | null;
+  temp: number | null;
+  ec?: number | null; // missing until supabase/ec.sql has been run
+  ph_voltage: number | null;
+  ec_voltage?: number | null;
+  created_at: string;
+};
 const memory = new Map<string, Reading[]>(); // local dev without Supabase
 
 // Readings older than 7 days are deleted (the ESP32 uploads every second, ~86,400 rows a day per system).
@@ -48,16 +55,19 @@ export async function POST(request: Request) {
     temp: num(body.temp, -20, 80),
     ph_voltage: num(body.phVoltage, 0, 5),
   };
-  if (row.ph === null && row.temp === null) return NextResponse.json({ error: "Send ph and/or temp." }, { status: 400 });
+  const ecRow = { ec: num(body.ec, 0, 20), ec_voltage: num(body.ecVoltage, 0, 5) };
+  if (row.ph === null && row.temp === null && ecRow.ec === null) return NextResponse.json({ error: "Send ph, temp and/or ec." }, { status: 400 });
 
   const sb = db();
   if (!sb) {
     const list = memory.get(systemId) ?? [];
-    list.push({ ...row, created_at: new Date().toISOString() });
+    list.push({ ...row, ...ecRow, created_at: new Date().toISOString() });
     memory.set(systemId, list.slice(-500));
     return NextResponse.json({ ok: true });
   }
-  const { error } = await sb.from("sensor_readings").insert(row);
+  let { error } = await sb.from("sensor_readings").insert({ ...row, ...ecRow });
+  // PGRST204 = the EC columns don't exist yet (supabase/ec.sql not run): still save pH and temperature
+  if (error?.code === "PGRST204") ({ error } = await sb.from("sensor_readings").insert(row));
   if (error) return NextResponse.json({ error: "Could not save reading." }, { status: 500 });
   scheduleCleanup(sb);
   return NextResponse.json({ ok: true });
@@ -77,7 +87,7 @@ export async function GET(request: Request) {
   else {
     const { data } = await sb
       .from("sensor_readings")
-      .select("ph,temp,ph_voltage,created_at")
+      .select("*")
       .eq("system_id", systemId)
       .order("created_at", { ascending: false })
       .limit(limit);
@@ -98,37 +108,42 @@ async function series(systemId: string, hours: number) {
   else {
     // The ESP32 uploads every second (~86,400 rows a day); Supabase returns at most 1000 rows
     // per request, so fetch the pages in parallel, 10 at a time.
-    const { count } = await sb
-      .from("sensor_readings")
-      .select("created_at", { count: "exact", head: true })
-      .eq("system_id", systemId)
-      .gte("created_at", since);
+    const countOf = (column: string) =>
+      sb
+        .from("sensor_readings")
+        .select(column, { count: "exact", head: true })
+        .eq("system_id", systemId)
+        .gte("created_at", since);
+    const withEc = await countOf("ec");
+    const hasEc = !withEc.error; // false until supabase/ec.sql has been run
+    const count = hasEc ? withEc.count : (await countOf("created_at")).count;
     const pages = Math.min(Math.ceil((count ?? 0) / 1000), 200);
     const page = (i: number) =>
       sb
         .from("sensor_readings")
-        .select("ph,temp,created_at")
+        .select(hasEc ? "ph,temp,ec,created_at" : "ph,temp,created_at")
         .eq("system_id", systemId)
         .gte("created_at", since)
         .order("created_at", { ascending: true })
         .range(i * 1000, i * 1000 + 999)
-        .then(({ data }) => (data ?? []) as Reading[]);
+        .then(({ data }) => (data ?? []) as unknown as Reading[]);
     for (let i = 0; i < pages; i += 10) {
       const batch = await Promise.all(Array.from({ length: Math.min(10, pages - i) }, (_, k) => page(i + k)));
       rows = rows.concat(...batch);
     }
   }
   const bucketMs = Math.max(1, Math.round(hours / 24)) * 15 * 60_000;
-  const buckets = new Map<number, { ph: number[]; temp: number[] }>();
+  const buckets = new Map<number, { ph: number[]; temp: number[]; ec: number[] }>();
   for (const r of rows) {
     const k = Math.floor(new Date(r.created_at).getTime() / bucketMs) * bucketMs;
-    const b = buckets.get(k) ?? { ph: [], temp: [] };
+    const b = buckets.get(k) ?? { ph: [], temp: [], ec: [] };
     if (r.ph !== null) b.ph.push(Number(r.ph));
     if (r.temp !== null) b.temp.push(Number(r.temp));
+    if (r.ec != null) b.ec.push(Number(r.ec));
     buckets.set(k, b);
   }
   const avg = (a: number[]) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 100) / 100 : null);
   return [...buckets.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([t, b]) => ({ t: new Date(t).toISOString(), ph: avg(b.ph), temp: avg(b.temp), count: b.ph.length + b.temp.length }));
+    .map(([t, b]) => ({ t: new Date(t).toISOString(), ph: avg(b.ph), temp: avg(b.temp), ec: avg(b.ec), count: b.ph.length + b.temp.length }));
 }

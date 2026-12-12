@@ -26,8 +26,8 @@ type Report = {
   worst: { t: number; health: number; dryness: number } | null;
   best: { t: number; health: number; dryness: number } | null;
 };
-type Sensors = { pH: number; temp: number; ec: number; waterLevel: number };
-type SensorPoint = { time: string; pH: number; temp: number; ec: number };
+type Sensors = { pH: number; temp: number; ec: number | null; waterLevel: number };
+type SensorPoint = { time: string; pH: number; temp: number; ec: number | null };
 type User = { name: string; email: string; systemId: string };
 
 const RANGES = [
@@ -50,7 +50,8 @@ const fmtDay = (t: number) => new Date(t).toLocaleDateString([], { month: "short
 const fmtHour = (t: number) => new Date(t).toLocaleTimeString([], { hour: "numeric" });
 const fmtFull = (t: number) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
-function sensorStatus(key: keyof Sensors, v: number) {
+function sensorStatus(key: keyof Sensors, v: number | null) {
+  if (v === null) return { label: "No reading", cls: "text-stone-500" };
   const ok =
     key === "pH" ? v >= 5.5 && v <= 6.5 : key === "temp" ? v >= 18 && v <= 26 : key === "ec" ? v >= 0.8 && v <= 2 : v >= 30;
   return ok ? { label: "Normal", cls: "text-[#4f7f25]" } : { label: "Check", cls: "text-orange-600" };
@@ -108,8 +109,10 @@ export default function ReportsView({
         color: LEVEL_STYLE[k].color,
       }))
     : [];
-  const avg = (f: (p: SensorPoint) => number) =>
-    sensorHistory.length ? Math.round((sensorHistory.reduce((a, p) => a + f(p), 0) / sensorHistory.length) * 100) / 100 : 0;
+  const avg = (f: (p: SensorPoint) => number | null) => {
+    const values = sensorHistory.map(f).filter((v): v is number => v !== null);
+    return values.length ? Math.round((values.reduce((a, v) => a + v, 0) / values.length) * 100) / 100 : null;
+  };
 
   function exportCsv() {
     if (!report) return;
@@ -319,7 +322,7 @@ export default function ReportsView({
                     {m.label}
                   </div>
                   <div className="text-lg font-bold text-[#1f3324] font-mono mt-1">
-                    {m.value} <span className="text-xs font-sans font-normal text-stone-600">{m.unit}</span>
+                    {m.value ?? "--"} <span className="text-xs font-sans font-normal text-stone-600">{m.unit}</span>
                   </div>
                   <div className="flex justify-between text-[10px] mt-0.5">
                     <span className={st.cls}>{st.label}</span>
@@ -330,8 +333,8 @@ export default function ReportsView({
             })}
           </div>
           <p className="text-[10px] text-stone-600/40 mt-3">
-            Targets: pH 5.5–6.5 · Temp 18–26 °C · EC 0.8–2.0 mS/cm. Sensor values are simulated until the IoT sensors are
-            connected.
+            Targets: pH 5.5–6.5 · Temp 18–26 °C · EC 0.8–2.0 mS/cm. Water level is a sample value; pH,
+            temperature and EC are live while the ESP32 is online.
           </p>
         </div>
       </div>

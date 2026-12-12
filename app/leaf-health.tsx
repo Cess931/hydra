@@ -23,7 +23,7 @@ const EMAIL_STATE_KEY = "hydra-leaf-emailed";
 const RESEND_AFTER_MS = 6 * 60 * 60 * 1000; // same level: at most every 6 hours
 const RANK: Record<LeafLevel, number> = { none: -1, healthy: 0, mild: 1, moderate: 2, severe: 3 };
 
-type Sensors = { pH: number; temp: number; ec: number; waterLevel: number };
+type Sensors = { pH: number; temp: number; ec: number | null; waterLevel: number };
 type Farmer = { name: string; email: string; systemId: string };
 
 function emailAlertsOn() {
