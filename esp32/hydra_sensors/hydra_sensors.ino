@@ -1,7 +1,7 @@
 // HydroSense water sensors - ESP32 DevKit
 //   pH board (PH-4502C)  Po -> D34, V+ -> 3V3, G -> GND
 //   DS18B20 adapter      DAT -> D4, VCC -> 3V3, GND -> GND  (adapter has its own pull-up)
-// Sends { ph, temp, phVoltage } to the HydroSense site every 5 s.
+// Sends { ph, temp, phVoltage } to the HydroSense site every 1 s.
 //
 // pH calibration is stored in the ESP32 flash (survives power loss).
 // Calibrate from Serial Monitor (115200, "Newline"):
@@ -31,7 +31,7 @@ const char* SITE          = "https://hydra-five-blue.vercel.app";
 
 const int PH_PIN   = 34;
 const int TEMP_PIN = 4;
-const unsigned long SEND_EVERY_MS = 5000;
+const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH and temperature every second
 
 // Defaults for PH-4502C powered from 3V3 (about 1.43 V in neutral water)
 const float DEFAULT_PH7_V  = 1.43f;
@@ -49,12 +49,12 @@ DallasTemperature tempSensor(&oneWire);
 int tempCount = 0;
 
 float readPhVoltage() {
-  // 100 samples over ~0.5 s, drop the 20 lowest and 20 highest, average the middle 60
+  // 100 samples over ~0.2 s, drop the 20 lowest and 20 highest, average the middle 60
   const int N = 100;
   uint16_t s[N];
   for (int i = 0; i < N; i++) {
     s[i] = analogReadMilliVolts(PH_PIN);  // uses the chip's factory ADC calibration
-    delayMicroseconds(5000);
+    delayMicroseconds(2000);
   }
   for (int i = 1; i < N; i++)
     for (int j = i; j > 0 && s[j - 1] > s[j]; j--) { uint16_t t = s[j]; s[j] = s[j - 1]; s[j - 1] = t; }
@@ -71,12 +71,12 @@ float toPh(float v, float tempC) {
   return constrain(7.0f + (v - ph7Voltage) * slope, 0.0f, 14.0f);
 }
 
-// The PH-4502C output wanders +-0.1 V; average over ~1 minute (12 readings x 5 s),
+// The PH-4502C output wanders +-0.1 V; average over ~1 minute (60 readings x 1 s),
 // but follow a real change (>0.25 V jump) straight away.
 float smoothV = NAN;
 float smoothPhVoltage(float v) {
   if (isnan(smoothV) || fabs(v - smoothV) > 0.25f) smoothV = v;
-  else smoothV += (v - smoothV) / 12.0f;
+  else smoothV += (v - smoothV) / 60.0f;
   return smoothV;
 }
 
@@ -87,22 +87,19 @@ void loadCalibration() {
   tempOffset = prefs.getFloat("toff", 0.0f);
 }
 
-// DS18B20 at 12-bit (0.0625 C steps): median of 3 reads, drop glitches, light smoothing
+// DS18B20 at 12-bit (0.0625 C steps) needs 750 ms per conversion, so it runs in the background:
+// each loop reads the conversion started one second earlier and starts the next one.
+// Drops glitches, smooths over ~10 s, follows a real jump straight away.
+bool tempPending = false;
 bool readTemp(float& out) {
-  float r[3];
-  int n = 0;
-  for (int i = 0; i < 3; i++) {
-    tempSensor.requestTemperatures();
-    float t = tempSensor.getTempCByIndex(0);
-    if (t > -50 && t < 85 && t != 85.0f) r[n++] = t;  // -127 = not connected, 85 = power-on glitch
-  }
-  if (!n) return false;
-  for (int i = 1; i < n; i++)
-    for (int j = i; j > 0 && r[j - 1] > r[j]; j--) { float x = r[j]; r[j] = r[j - 1]; r[j - 1] = x; }
-  rawTemp = r[n / 2];
-  float t = rawTemp + tempOffset;
+  float t = tempPending ? tempSensor.getTempCByIndex(0) : NAN;
+  tempSensor.requestTemperatures();  // non-blocking (setWaitForConversion(false))
+  tempPending = true;
+  if (!(t > -50 && t < 85 && t != 85.0f)) return false;  // -127 = not connected, 85 = power-on glitch
+  rawTemp = t;
+  t += tempOffset;
   if (isnan(lastTemp) || fabs(t - lastTemp) > 3.0f) lastTemp = t;  // first reading or real jump
-  else lastTemp = lastTemp * 0.6f + t * 0.4f;
+  else lastTemp = lastTemp * 0.9f + t * 0.1f;
   out = lastTemp;
   return true;
 }
@@ -178,6 +175,7 @@ void setup() {
   showCalibration();
   tempSensor.begin();
   tempSensor.setResolution(12);
+  tempSensor.setWaitForConversion(false);
   tempCount = tempSensor.getDeviceCount();
   Serial.printf("DS18B20 found: %d%s\n", tempCount, tempCount ? "" : "  (check DAT->D4, VCC->3V3, GND)");
   connectWifi();
@@ -190,10 +188,17 @@ void loop() {
   if (millis() - last < SEND_EVERY_MS) return;
   last = millis();
 
-  if (!tempCount) { tempSensor.begin(); tempSensor.setResolution(12); tempCount = tempSensor.getDeviceCount(); }  // hot-plug retry
+  if (!tempCount) {  // hot-plug retry
+    tempSensor.begin();
+    tempSensor.setResolution(12);
+    tempSensor.setWaitForConversion(false);
+    tempCount = tempSensor.getDeviceCount();
+    tempPending = false;
+  }
   float t = NAN;
-  bool tempOk = readTemp(t);
-  if (!tempOk) tempCount = 0;
+  bool hadPending = tempPending;  // a conversion was started last loop, so a reading is due now
+  bool tempOk = tempCount && readTemp(t);
+  if (!tempOk && hadPending) tempCount = 0;  // sensor stopped answering: retry detection next loop
 
   float raw = readPhVoltage();
   bool phOk = raw > 0.05f && raw < 3.05f;  // 0 = wire loose, 3.1 = input over range
@@ -212,9 +217,11 @@ void loop() {
   body += "}";
   if (!phOk && !tempOk) return;
 
-  WiFiClientSecure client;
-  client.setInsecure();
-  HTTPClient http;
+  // Keep one HTTPS connection open between uploads: a new TLS handshake every second is too slow
+  static WiFiClientSecure client;
+  static HTTPClient http;
+  static bool clientReady = false;
+  if (!clientReady) { client.setInsecure(); http.setReuse(true); http.setTimeout(3000); clientReady = true; }
   String url = String(SITE) + "/api/sensor-data?systemId=" + SYSTEM_ID + "&key=" + DEVICE_KEY;
   if (http.begin(client, url)) {
     http.addHeader("Content-Type", "application/json");
