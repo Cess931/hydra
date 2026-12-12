@@ -279,12 +279,12 @@ export default function App({
       });
 
       setLastUpdated(new Date().toLocaleTimeString());
-    }, 2500);
+    }, 1000);
 
     return () => clearInterval(interval);
   }, [currentUser]);
 
-  // Sensor Trends chart: last 24 h of real readings (15-min averages), refreshed every 30 s
+  // Sensor Trends chart: last 24 h of real readings (15-min averages). Refreshed every 5 min: at 1 reading/s each refresh reads ~86,400 rows
   const [trendsLive, setTrendsLive] = useState(false);
   useEffect(() => {
     if (!currentUser) return;
@@ -308,7 +308,7 @@ export default function App({
       }
     };
     pull();
-    const timer = setInterval(pull, 30_000);
+    const timer = setInterval(pull, 5 * 60_000);
     return () => {
       stop = true;
       clearInterval(timer);
@@ -341,7 +341,7 @@ export default function App({
       }
     };
     pull();
-    const timer = setInterval(pull, 3000);
+    const timer = setInterval(pull, 1000); // the ESP32 uploads pH + temperature every second
     return () => {
       stop = true;
       clearInterval(timer);

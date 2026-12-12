@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { findBySystemId } from "../../lib/farmers";
 import { cameraAllowed, cameraKeyMatches } from "../../lib/camera-key";
 import { db } from "../../lib/supabase";
@@ -9,6 +9,25 @@ import { db } from "../../lib/supabase";
 
 type Reading = { ph: number | null; temp: number | null; ph_voltage: number | null; created_at: string };
 const memory = new Map<string, Reading[]>(); // local dev without Supabase
+
+// Readings older than 7 days are deleted (the ESP32 uploads every second, ~86,400 rows a day per system).
+// Runs after the response, at most once an hour per server instance.
+const KEEP_MS = 7 * 24 * 3600_000;
+let lastCleanup = 0;
+function scheduleCleanup(sb: NonNullable<ReturnType<typeof db>>) {
+  if (Date.now() - lastCleanup < 3600_000) return;
+  lastCleanup = Date.now();
+  after(async () => {
+    const { error } = await sb
+      .from("sensor_readings")
+      .delete()
+      .lt("created_at", new Date(Date.now() - KEEP_MS).toISOString());
+    if (error) {
+      lastCleanup = 0; // try again on the next upload
+      console.error("sensor_readings cleanup failed:", error.message);
+    }
+  });
+}
 
 const num = (v: unknown, min: number, max: number) =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max ? Math.round(v * 100) / 100 : null;
@@ -40,6 +59,7 @@ export async function POST(request: Request) {
   }
   const { error } = await sb.from("sensor_readings").insert(row);
   if (error) return NextResponse.json({ error: "Could not save reading." }, { status: 500 });
+  scheduleCleanup(sb);
   return NextResponse.json({ ok: true });
 }
 
@@ -76,17 +96,26 @@ async function series(systemId: string, hours: number) {
   const sb = db();
   if (!sb) rows = (memory.get(systemId) ?? []).filter((r) => r.created_at >= since);
   else {
-    for (let page = 0; page < 30; page++) {
-      const { data } = await sb
+    // The ESP32 uploads every second (~86,400 rows a day); Supabase returns at most 1000 rows
+    // per request, so fetch the pages in parallel, 10 at a time.
+    const { count } = await sb
+      .from("sensor_readings")
+      .select("created_at", { count: "exact", head: true })
+      .eq("system_id", systemId)
+      .gte("created_at", since);
+    const pages = Math.min(Math.ceil((count ?? 0) / 1000), 200);
+    const page = (i: number) =>
+      sb
         .from("sensor_readings")
-        .select("ph,temp,ph_voltage,created_at")
+        .select("ph,temp,created_at")
         .eq("system_id", systemId)
         .gte("created_at", since)
         .order("created_at", { ascending: true })
-        .range(page * 1000, page * 1000 + 999);
-      if (!data?.length) break;
-      rows = rows.concat(data);
-      if (data.length < 1000) break;
+        .range(i * 1000, i * 1000 + 999)
+        .then(({ data }) => (data ?? []) as Reading[]);
+    for (let i = 0; i < pages; i += 10) {
+      const batch = await Promise.all(Array.from({ length: Math.min(10, pages - i) }, (_, k) => page(i + k)));
+      rows = rows.concat(...batch);
     }
   }
   const bucketMs = Math.max(1, Math.round(hours / 24)) * 15 * 60_000;
