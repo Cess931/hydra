@@ -2,8 +2,8 @@
 //   pH board (PH-4502C)  Po -> D34, V+ -> 3V3, G -> GND
 //   DS18B20 adapter      DAT -> D4, VCC -> 3V3, GND -> GND  (adapter has its own pull-up)
 //   TDS/EC board (analog) A -> D35, + -> 3V3, - -> GND
-//   Ultrasonic HC-SR04   VCC -> VIN (5V), TRIG -> D18, GND -> GND,
-//                        ECHO -> 1k -> D19, and D19 -> 2k -> GND  (ECHO is 5 V: never wire it straight to D19)
+//   Ultrasonic HC-SR04   VCC -> VIN (5V), TRIG -> D5, GND -> GND,
+//                        ECHO -> 1k -> D18, and D18 -> 2k -> GND  (ECHO is 5 V: never wire it straight to D18)
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } to the HydroSense site every 1 s.
 //
 // Calibration is stored in the ESP32 flash (survives power loss).
@@ -15,11 +15,12 @@
 //   toff 0    -> set the temperature offset directly (e.g. toff -0.3)
 //   ecal 1413  -> TDS probe in a known EC solution (uS/cm at 25 C); saves the correction factor
 //   tank 40 5  -> water level: cm from sensor to the water when empty, then when full (tank 0 0 clears it)
+//   sonic -> test the ultrasonic sensor and say what is wrong with it
 //   show  -> print calibration
 //   reset -> back to defaults
 //
 // Libraries: OneWire, DallasTemperature. Board: ESP32 Dev Module.
-// Fill in WIFI_SSID, WIFI_PASSWORD and DEVICE_KEY before uploading. Never commit the real values.
+// Wi-Fi name, password and device key: copy secrets.example.h to secrets.h and fill it in there (git ignores secrets.h).
 
 #include <WiFi.h>
 #include <HTTPClient.h>
@@ -28,17 +29,19 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 
-const char* WIFI_SSID     = "YOUR_WIFI";
-const char* WIFI_PASSWORD = "YOUR_PASSWORD";
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#include "secrets.example.h"  // placeholders only: the sensors can be tested over USB, but nothing is uploaded
+#endif
 const char* SYSTEM_ID     = "HS-4FBDF4";
-const char* DEVICE_KEY    = "YOUR_DEVICE_KEY";
 const char* SITE          = "https://hydra-five-blue.vercel.app";
 
 const int PH_PIN   = 34;
 const int TEMP_PIN = 4;
 const int EC_PIN   = 35;
-const int TRIG_PIN = 18;
-const int ECHO_PIN = 19;
+const int TRIG_PIN = 5;
+const int ECHO_PIN = 18;
 const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and EC every second
 
 // Defaults for PH-4502C powered from 3V3 (about 1.43 V in neutral water)
@@ -93,15 +96,53 @@ struct Window {
 };
 Window phWindow, ecWindow, levelWindow;
 
+// Echo time (there and back) to cm. Sound is faster in warm air; assumes the air is about as warm as the water.
+float echoToCm(unsigned long us, float tempC) {
+  float t = isnan(tempC) ? 25.0f : constrain(tempC, 0.0f, 60.0f);
+  return us * (331.3f + 0.606f * t) / 20000.0f;
+}
+
 // HC-SR04: distance to the water in cm, or NAN when there is no echo. At most ~25 ms.
-float readDistance() {
+float readDistance(float tempC) {
   digitalWrite(TRIG_PIN, LOW);
   delayMicroseconds(3);
   digitalWrite(TRIG_PIN, HIGH);
   delayMicroseconds(10);
   digitalWrite(TRIG_PIN, LOW);
-  float cm = pulseIn(ECHO_PIN, HIGH, 25000) * 0.0173f;  // speed of sound at ~25 C, there and back
+  float cm = echoToCm(pulseIn(ECHO_PIN, HIGH, 25000), tempC);
   return cm >= 2 && cm <= 400 ? cm : NAN;
+}
+
+// 'sonic' command: 10 test pings. Tells apart a wiring fault (ECHO never answers) from a missing echo (bad aim).
+void testSonic() {
+  int silent = 0, stuck = 0, noEcho = 0, good = 0;
+  float lo = 999, hi = 0;
+  Serial.println("Ultrasonic test: TRIG D5, ECHO D18");
+  for (int i = 1; i <= 10; i++) {
+    delay(250);  // without an echo some sensors hold ECHO high for up to 200 ms
+    Serial.printf("  ping %d: ", i);
+    if (digitalRead(ECHO_PIN)) { stuck++; Serial.println("ECHO is already HIGH"); continue; }
+    digitalWrite(TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(TRIG_PIN, LOW);
+    unsigned long t0 = micros();
+    while (!digitalRead(ECHO_PIN) && micros() - t0 < 5000) {}
+    if (!digitalRead(ECHO_PIN)) { silent++; Serial.println("no answer"); continue; }
+    unsigned long t1 = micros();
+    while (digitalRead(ECHO_PIN) && micros() - t1 < 25000) {}
+    float cm = echoToCm(micros() - t1, lastTemp);
+    if (digitalRead(ECHO_PIN) || cm < 2 || cm > 400) { noEcho++; Serial.println("sensor answers, but no valid echo"); continue; }
+    good++;
+    lo = min(lo, cm);
+    hi = max(hi, cm);
+    Serial.printf("%.1f cm\n", cm);
+  }
+  if (good >= 8 && hi - lo <= 3) Serial.printf("Result: steady at %.1f-%.1f cm. Compare it with a ruler\n", lo, hi);
+  else if (good >= 8) Serial.printf("Result: wiring OK, but readings jump (%.1f-%.1f cm). Aim it straight at one flat surface\n", lo, hi);
+  else if (silent >= 5) Serial.println("Result: sensor does not answer. Check VCC -> VIN (5V), GND, TRIG -> D5, and ECHO -> 1k -> D18 with 2k from D18 to GND");
+  else if (stuck >= 5) Serial.println("Result: ECHO stays HIGH. Check GND, that TRIG and ECHO are not swapped, and the 2k from D18 to GND");
+  else if (noEcho >= 5) Serial.println("Result: wiring answers, but no echo. Point it straight at a flat surface 5-200 cm away");
+  else Serial.println("Result: unsteady. Check for loose wires, and keep the sensor still and away from the tank walls");
 }
 
 // Analog TDS board (Gravity / TDS Meter V1.0): standard curve, compensated to 25 C. Returns uS/cm.
@@ -179,6 +220,7 @@ void handleSerial() {
     showCalibration();
     return;
   }
+  if (cmd == "sonic") { testSonic(); return; }
   if (cmd.startsWith("tank ")) {
     float e = 0, f = 0;
     bool ok = sscanf(cmd.c_str(), "tank %f %f", &e, &f) == 2 && ((e == 0 && f == 0) || (f >= 2 && e > f + 2 && e <= 400));
@@ -229,7 +271,7 @@ void handleSerial() {
     prefs.clear();
     Serial.println("Calibration reset");
   } else if (cmd != "show") {
-    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, ecal <uS/cm>, tank <empty> <full>, show, reset");
+    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, ecal <uS/cm>, tank <empty> <full>, sonic, show, reset");
     return;
   }
   showCalibration();
@@ -294,7 +336,7 @@ void setup() {
   Serial.begin(115200);
   Serial.setTimeout(50);
   delay(300);
-  Serial.println("\nHydroSense sensors: pH D34, temp D4, EC D35, water level D18/D19");
+  Serial.println("\nHydroSense sensors: pH D34, temp D4, EC D35, water level D5/D18");
   analogSetPinAttenuation(PH_PIN, ADC_11db);
   analogSetPinAttenuation(EC_PIN, ADC_11db);
   pinMode(TRIG_PIN, OUTPUT);
@@ -335,7 +377,7 @@ void loop() {
   if (!tempOk && hadPending) tempCount = 0;  // sensor stopped answering: retry detection next loop
 
   float raw = readPhVoltage();
-  bool phOk = raw > 0.05f && raw < 3.05f;  // 0 = wire loose, 3.1 = input over range
+  bool phOk = raw > 0.17f && raw < 3.05f;  // 0.14 = no signal (the ESP32 reads no lower), 3.1 = input over range
   if (phOk) phWindow.add(raw); else { phWindow.clear(); smoothV = NAN; }
   float v  = phOk ? smoothPhVoltage(phWindow.median(7)) : raw;
   float ph = toPh(v, tempOk ? t : NAN);
@@ -347,7 +389,7 @@ void loop() {
   float ec = toEc(ecV, tempOk ? t : NAN) * ecFactor / 1000.0f;  // mS/cm
 
   static int missed = 0;
-  float d = readDistance();
+  float d = readDistance(tempOk ? t : NAN);
   if (!isnan(d)) { levelWindow.add(d); missed = 0; }
   else if (++missed > 5) levelWindow.clear();  // a few lost echoes are normal (waves, splashes)
   float dist = levelWindow.n >= 3 ? levelWindow.median(15) : NAN;

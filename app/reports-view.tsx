@@ -28,8 +28,8 @@ type Report = {
   worst: { t: number; health: number; dryness: number } | null;
   best: { t: number; health: number; dryness: number } | null;
 };
-type Sensors = { pH: number; temp: number; ec: number | null; waterLevel: number | null };
-type SensorPoint = { time: string; pH: number; temp: number; ec: number | null };
+type Sensors = { pH: number | null; temp: number | null; ec: number | null; waterDistance: number | null };
+type SensorPoint = { time: string; pH: number | null; temp: number | null; ec: number | null };
 type User = { name: string; email: string; systemId: string };
 
 const RANGES = [
@@ -58,9 +58,9 @@ function sensorStatus(key: keyof Sensors, v: number | null) {
     const g = ecGrade(v);
     return { label: g.label, cls: g.ok ? "text-[#4f7f25]" : "text-orange-600" };
   }
-  if (key === "waterLevel") {
+  if (key === "waterDistance") {
     const g = waterGrade(v);
-    return { label: g.label, cls: g.ok ? "text-[#4f7f25]" : "text-orange-600" };
+    return { label: g.label, cls: g.text };
   }
   const ok = key === "pH" ? v >= 5.5 && v <= 6.5 : v >= 18 && v <= 26;
   return ok ? { label: "Normal", cls: "text-[#4f7f25]" } : { label: "Check", cls: "text-orange-600" };
@@ -144,7 +144,7 @@ export default function ReportsView({
         b.avgBrown,
       ]),
       [],
-      ["Current sensors", "pH", sensors.pH, "Temp °C", sensors.temp, "EC mS/cm", sensors.ec, "Water %", sensors.waterLevel],
+      ["Current sensors", "pH", sensors.pH, "Temp °C", sensors.temp, "EC mS/cm", sensors.ec, "Water distance cm", sensors.waterDistance],
     ];
     const csv = rows.map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -321,7 +321,7 @@ export default function ReportsView({
               { key: "pH" as const, label: "pH", value: sensors.pH, unit: "", avg: avg((p) => p.pH), icon: <Droplets className="w-4 h-4" /> },
               { key: "temp" as const, label: "Temperature", value: sensors.temp, unit: "°C", avg: avg((p) => p.temp), icon: <Thermometer className="w-4 h-4" /> },
               { key: "ec" as const, label: "EC / TDS", value: sensors.ec, unit: "mS/cm", avg: avg((p) => p.ec), icon: <Zap className="w-4 h-4" /> },
-              { key: "waterLevel" as const, label: "Water level", value: sensors.waterLevel, unit: "%", avg: null, icon: <Activity className="w-4 h-4" /> },
+              { key: "waterDistance" as const, label: "Water level", value: sensors.waterDistance, unit: "cm to water", avg: null, icon: <Activity className="w-4 h-4" /> },
             ].map((m) => {
               const st = sensorStatus(m.key, m.value);
               return (
@@ -343,7 +343,7 @@ export default function ReportsView({
           </div>
           <p className="text-[10px] text-stone-600/40 mt-3">
             Targets: pH 5.5–6.5 · Temp 18–26 °C · EC {EC_OPTIMAL}. Readings are live while the
-            ESP32 is online.
+            ESP32 is online; &quot;--&quot; means no reading.
           </p>
         </div>
       </div>

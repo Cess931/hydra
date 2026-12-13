@@ -6,20 +6,27 @@ import { tempGrade } from "./lib/temp-grade";
 import { ecGrade } from "./lib/ec-grade";
 import { waterGrade } from "./lib/water-grade";
 
-type Readings = { pH: number; temp: number; ec: number | null; waterLevel: number | null };
+type Readings = { pH: number | null; temp: number | null; ec: number | null; waterDistance: number | null };
 export type HelperTarget = "home" | "analytics" | "cameras" | "alerts" | "reports";
 type Tip = { level: "good" | "warn"; text: string; go?: HelperTarget; action?: string };
 
 // Simple care rules for leafy greens (lettuce) in hydroponics
-function tipsFor({ pH, temp, ec, waterLevel }: Readings, name: string): Tip[] {
+function tipsFor({ pH, temp, ec, waterDistance }: Readings, live: boolean, name: string): Tip[] {
+  const camera: Tip = { level: "good", text: "Plant Monitoring checks your leaves every 10 seconds.", go: "cameras", action: "Open camera" };
+  // No advice without real readings
+  if (!live) return [{ level: "warn", text: `Hi ${name}! Your sensors are offline, so I can't check your water right now.`, go: "alerts", action: "Open alerts" }, camera];
+
   const tips: Tip[] = [];
-  if (pH < 5.5) tips.push({ level: "warn", text: `pH is low (${pH}). Add a little pH Up to reach 5.5–6.5.`, go: "home", action: "Check water" });
+  if (pH === null) tips.push({ level: "warn", text: "No pH reading. Check the pH board's wires and probe.", go: "home", action: "Check sensor" });
+  else if (pH < 5.5) tips.push({ level: "warn", text: `pH is low (${pH}). Add a little pH Up to reach 5.5–6.5.`, go: "home", action: "Check water" });
   else if (pH > 6.5) tips.push({ level: "warn", text: `pH is high (${pH}). Add a little pH Down to reach 5.5–6.5.`, go: "home", action: "Check water" });
   else tips.push({ level: "good", text: `pH ${pH} is just right for your plants.`, go: "home", action: "View pH" });
 
-  const g = tempGrade(temp);
+  const g = temp === null ? null : tempGrade(temp);
   tips.push(
-    g.ok
+    !g
+      ? { level: "warn", text: "No water temperature reading. Check the temperature sensor's wires.", go: "home", action: "Check sensor" }
+      : g.ok
       ? { level: "good", text: `Water ${temp}°C is ${g.label.toLowerCase()} (${g.range}).`, go: "analytics", action: "See grading" }
       : { level: "warn", text: `Water ${temp}°C is ${g.label.toLowerCase()}. ${g.action}`, go: "analytics", action: "See grading" },
   );
@@ -31,9 +38,10 @@ function tipsFor({ pH, temp, ec, waterLevel }: Readings, name: string): Tip[] {
     tips.push(e.ok ? { level: "good", text, go: "analytics", action: "See trends" } : { level: "warn", text, go: "home", action: "Check nutrients" });
   }
 
-  if (waterLevel !== null) {
-    const w = waterGrade(waterLevel);
-    tips.push({ level: w.ok ? "good" : "warn", text: `Water level ${waterLevel}% is ${w.label.toLowerCase()}. ${w.message}`, go: "home", action: "Check water" });
+  if (waterDistance === null) tips.push({ level: "warn", text: "No water level reading. Check the ultrasonic sensor.", go: "home", action: "Check sensor" });
+  else {
+    const w = waterGrade(waterDistance);
+    tips.push({ level: w.ok ? "good" : "warn", text: `Water level is ${w.label.toLowerCase()} (${waterDistance} cm from the sensor). ${w.message}`, go: "home", action: "Check water" });
   }
 
   const warnings = tips.filter((t) => t.level === "warn").length;
@@ -42,7 +50,7 @@ function tipsFor({ pH, temp, ec, waterLevel }: Readings, name: string): Tip[] {
       ? { level: "warn", text: `Hi ${name}! ${warnings} thing${warnings > 1 ? "s" : ""} need${warnings > 1 ? "" : "s"} your attention.`, go: "alerts", action: "Open alerts" }
       : { level: "good", text: `Hi ${name}! Everything looks healthy today.`, go: "reports", action: "Open reports" },
   );
-  tips.push({ level: "good", text: "Plant Monitoring checks your leaves every 10 seconds.", go: "cameras", action: "Open camera" });
+  tips.push(camera);
   return tips;
 }
 
@@ -74,17 +82,19 @@ function Robot({ size = 64 }: { size?: number }) {
 
 export default function RobotHelper({
   readings,
+  live,
   name,
   onNavigate,
 }: {
   readings: Readings;
+  live: boolean;
   name: string;
   onNavigate?: (tab: HelperTarget) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [hidden, setHidden] = useState(false);
-  const tips = useMemo(() => tipsFor(readings, name.split(" ")[0] || name), [readings, name]);
+  const tips = useMemo(() => tipsFor(readings, live, name.split(" ")[0] || name), [readings, live, name]);
   const tip = tips[index % tips.length];
 
   function go(t: Tip) {
@@ -138,7 +148,7 @@ export default function RobotHelper({
             ))}
           </ul>
           <div className="flex items-center justify-between px-4 py-2 border-t border-stone-200 text-xs text-stone-500">
-            <span>Live from your sensors</span>
+            <span>{live ? "Live from your sensors" : "Sensors offline"}</span>
             <button
               onClick={() => setIndex((i) => i + 1)}
               className="inline-flex items-center gap-1 font-medium text-[#4f7f25] hover:underline"

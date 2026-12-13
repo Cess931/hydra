@@ -2,6 +2,7 @@
 // Sends through Gmail (free) when GMAIL_USER + GMAIL_APP_PASSWORD are set,
 // otherwise through Resend (RESEND_API_KEY).
 import nodemailer, { type Transporter } from "nodemailer";
+import { waterGrade } from "./water-grade";
 
 type Outgoing = {
   to: string;
@@ -147,7 +148,7 @@ export type PlantReport = {
     brownPct: number;
     image?: string; // jpeg data URL of the highlighted analysis
   };
-  sensors?: { pH?: number; temp?: number; ec?: number | null; waterLevel?: number | null }; // null = no reading
+  sensors?: { pH?: number | null; temp?: number | null; ec?: number | null; waterDistance?: number | null }; // null = no reading
   systemId?: string;
 };
 
@@ -197,9 +198,9 @@ export async function sendPlantReport(
       <table style="width:100%;border-collapse:separate;border-spacing:6px;margin:0 -6px 16px;">
         <tr>
           ${sensorRow("pH", num(s.pH, 2))}
-          ${sensorRow("Temp", `${num(s.temp)} °C`)}
+          ${sensorRow("Temp", s.temp == null ? "—" : `${num(s.temp)} °C`)}
           ${sensorRow("EC", s.ec == null ? "—" : `${num(s.ec, 2)} mS/cm`)}
-          ${sensorRow("Water", s.waterLevel == null ? "—" : `${num(s.waterLevel, 0)}%`)}
+          ${sensorRow("Water", typeof s.waterDistance !== "number" ? "—" : `${waterGrade(s.waterDistance).label} (${num(s.waterDistance, 0)} cm)`)}
         </tr>
       </table>
       ${leaf?.image ? `<p style="margin:0 0 16px;font-size:12px;color:#6fa3ad;">The highlighted leaf photo is attached (amber = drying, red = dried).</p>` : ""}

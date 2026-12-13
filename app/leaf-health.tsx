@@ -69,10 +69,10 @@ const RANK: Record<LeafLevel, number> = {
 };
 
 type Sensors = {
-  pH: number;
-  temp: number;
+  pH: number | null;
+  temp: number | null;
   ec: number | null;
-  waterLevel: number | null;
+  waterDistance: number | null;
 };
 type Farmer = { name: string; email: string; systemId: string };
 

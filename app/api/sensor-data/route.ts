@@ -3,7 +3,7 @@ import { findBySystemId } from "../../lib/farmers";
 import { cameraAllowed, cameraKeyMatches } from "../../lib/camera-key";
 import { db } from "../../lib/supabase";
 
-// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4, TDS/EC on GPIO35, ultrasonic level on GPIO18/19).
+// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4, TDS/EC on GPIO35, ultrasonic level on GPIO5/18).
 // POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } (ec in mS/cm, level in %, distance in cm)
 // GET (dashboard): ?systemId=HS-XXXXXX  -> { latest, history }
 
@@ -57,6 +57,8 @@ export async function POST(request: Request) {
     temp: num(body.temp, -20, 80),
     ph_voltage: num(body.phVoltage, 0, 5),
   };
+  // An empty pH pin reads ~0.14 V on the ESP32, which older firmware sent as "pH 14"; ~3.1 V = over range
+  if (row.ph_voltage !== null && (row.ph_voltage < 0.17 || row.ph_voltage > 3.05)) row.ph = null;
   const ecRow = { ec: num(body.ec, 0, 20), ec_voltage: num(body.ecVoltage, 0, 5) };
   const waterRow = { water_level: num(body.waterLevel, 0, 100), water_distance: num(body.waterDistance, 0, 600) };
   const hasWater = waterRow.water_distance !== null;
