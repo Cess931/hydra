@@ -7,6 +7,9 @@ const ORANGE = { badge: "bg-orange-100 text-orange-800 border-orange-300", bar: 
 const GREEN = { badge: "bg-[#7cb342]/20 text-[#4f7f25] border-[#7cb342]/30", bar: "bg-[#7cb342]", text: "text-[#4f7f25]" };
 
 const TOO_FULL: WaterGrade = { label: "Too full", range: "under 5 cm", message: "The water is very close to the sensor. Stop filling.", ...ORANGE, ok: false };
+// Assumed deepest reservoir; change it for a bigger tank. Beyond it the sensor is probably measuring a wall or ceiling, not the water
+export const MAX_TANK_CM = 50;
+const OUT_OF_RANGE: WaterGrade = { label: "Out of range", range: `over ${MAX_TANK_CM} cm`, message: "Check sensor position: point it straight down at the water.", ...ORANGE, ok: false };
 /** Best to worst; also the colour scale on the dashboard card */
 export const WATER_GRADES: WaterGrade[] = [
   { label: "Good", range: "5–8 cm", message: "Enough water in the reservoir.", ...GREEN, ok: true },
@@ -19,5 +22,6 @@ export function waterGrade(distanceCm: number): WaterGrade {
   if (cm < 5) return TOO_FULL;
   if (cm <= 8) return WATER_GRADES[0];
   if (cm <= 10) return WATER_GRADES[1];
+  if (cm > MAX_TANK_CM) return OUT_OF_RANGE;
   return WATER_GRADES[2];
 }

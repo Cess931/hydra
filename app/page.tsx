@@ -1,25 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import dynamic from "next/dynamic";
 
 const SESSION_KEY = "hydra-session";
 // Dashboard reads the saved session from the browser, so render it client-side only
 const Login = dynamic(() => import("./login"), { ssr: false });
-import hydraLogo from "../hydralogo.png";
-
-function HydraLogo({ size = 100 }: { size?: number }) {
-  return (
-    <Image
-      src={hydraLogo}
-      alt="HYDRA logo"
-      width={size}
-      height={size}
-      style={{ objectFit: "contain" }}
-    />
-  );
-}
+import Logo from "./logo";
 
 export default function Home() {
   const [showSplash, setShowSplash] = useState(true);
@@ -54,13 +41,13 @@ export default function Home() {
       {showSplash ? (
         <section className="splash">
           <div className="splash-card">
-            <HydraLogo size={90} />
-            <span className="splash-brand">HYDRA</span>
+            <Logo size={88} />
+            <span className="splash-brand">Hydro<span>Sense</span></span>
           </div>
 
           <div className="splash-footer">
             <div className="spinner" aria-label="Loading" />
-            <p>HYDRA</p>
+            <p>Smart Hydroponics</p>
           </div>
         </section>
       ) : null}
@@ -106,24 +93,23 @@ export default function Home() {
         }
 
         .splash-card {
-          width: 170px;
-          height: 170px;
-          border-radius: 32px;
-          background: linear-gradient(145deg, #f4f6ee 0%, #e8f5e9 100%);
-          box-shadow: 0 12px 32px rgb(24 119 242 / 10%);
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 8px;
+          gap: 16px;
           animation: popIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
         }
 
         .splash-brand {
-          color: #1877f2;
-          font-size: 22px;
-          font-weight: 800;
-          letter-spacing: 2px;
+          color: #1f3324;
+          font-size: 30px;
+          font-weight: 700;
+          letter-spacing: -0.02em;
+        }
+
+        .splash-brand span {
+          color: #5a8a2e;
         }
 
         .splash-footer {
@@ -135,16 +121,16 @@ export default function Home() {
 
         .splash-footer p {
           margin: 0;
-          font-size: 18px;
+          font-size: 13px;
           font-weight: 500;
-          color: #111827;
+          color: #57534e;
         }
 
         .spinner {
           width: 24px;
           height: 24px;
           border: 2.5px solid #e5e7eb;
-          border-top-color: #1877f2;
+          border-top-color: #5a8a2e;
           border-radius: 50%;
           animation: spin 0.85s linear infinite;
         }

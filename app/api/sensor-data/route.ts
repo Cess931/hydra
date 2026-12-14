@@ -2,8 +2,9 @@ import { NextResponse, after } from "next/server";
 import { findBySystemId } from "../../lib/farmers";
 import { cameraAllowed, cameraKeyMatches } from "../../lib/camera-key";
 import { db } from "../../lib/supabase";
+import { MAX_TANK_CM } from "../../lib/water-grade";
 
-// Live water readings from the ESP32 dev kit (pH on GPIO34, DS18B20 temp on GPIO4, TDS/EC on GPIO35, ultrasonic level on GPIO5/18).
+// Live water readings from the ESP32 dev kit (pH on GPIO35, DS18B20 temp on GPIO4, TDS/EC on GPIO32, ultrasonic level on GPIO5/18).
 // POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } (ec in mS/cm, level in %, distance in cm)
 // GET (dashboard): ?systemId=HS-XXXXXX  -> { latest, history }
 
@@ -109,7 +110,9 @@ export async function GET(request: Request) {
   );
 }
 
-// Averages per time bucket (15 min for 24 h) for the trend chart
+// Averages per time bucket (15 min for 24 h) for the trend chart.
+// Buckets with only a few valid readings are left empty: they are noise from a loose wire, not a trend.
+const MIN_READINGS = 30;
 async function series(systemId: string, hours: number) {
   const since = new Date(Date.now() - hours * 3600_000).toISOString();
   let rows: Reading[] = [];
@@ -124,14 +127,23 @@ async function series(systemId: string, hours: number) {
         .select(column, { count: "exact", head: true })
         .eq("system_id", systemId)
         .gte("created_at", since);
-    const withEc = await countOf("ec");
-    const hasEc = !withEc.error; // false until supabase/ec.sql has been run
-    const count = hasEc ? withEc.count : (await countOf("created_at")).count;
+    // Newest column first: ec and water_distance are missing until their supabase/*.sql files have been run
+    let columns = "ph,temp,ec,water_distance,created_at";
+    let counted = await countOf("water_distance");
+    if (counted.error) {
+      columns = "ph,temp,ec,created_at";
+      counted = await countOf("ec");
+    }
+    if (counted.error) {
+      columns = "ph,temp,created_at";
+      counted = await countOf("created_at");
+    }
+    const count = counted.count;
     const pages = Math.min(Math.ceil((count ?? 0) / 1000), 200);
     const page = (i: number) =>
       sb
         .from("sensor_readings")
-        .select(hasEc ? "ph,temp,ec,created_at" : "ph,temp,created_at")
+        .select(columns)
         .eq("system_id", systemId)
         .gte("created_at", since)
         .order("created_at", { ascending: true })
@@ -143,17 +155,18 @@ async function series(systemId: string, hours: number) {
     }
   }
   const bucketMs = Math.max(1, Math.round(hours / 24)) * 15 * 60_000;
-  const buckets = new Map<number, { ph: number[]; temp: number[]; ec: number[] }>();
+  const buckets = new Map<number, { ph: number[]; temp: number[]; ec: number[]; water: number[] }>();
   for (const r of rows) {
     const k = Math.floor(new Date(r.created_at).getTime() / bucketMs) * bucketMs;
-    const b = buckets.get(k) ?? { ph: [], temp: [], ec: [] };
+    const b = buckets.get(k) ?? { ph: [], temp: [], ec: [], water: [] };
     if (r.ph !== null) b.ph.push(Number(r.ph));
     if (r.temp !== null) b.temp.push(Number(r.temp));
     if (r.ec != null) b.ec.push(Number(r.ec));
+    if (r.water_distance != null && Number(r.water_distance) <= MAX_TANK_CM) b.water.push(Number(r.water_distance)); // farther = a wall, not the water
     buckets.set(k, b);
   }
-  const avg = (a: number[]) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 100) / 100 : null);
+  const avg = (a: number[]) => (a.length >= MIN_READINGS ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 100) / 100 : null);
   return [...buckets.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([t, b]) => ({ t: new Date(t).toISOString(), ph: avg(b.ph), temp: avg(b.temp), ec: avg(b.ec), count: b.ph.length + b.temp.length }));
+    .map(([t, b]) => ({ t: new Date(t).toISOString(), ph: avg(b.ph), temp: avg(b.temp), ec: avg(b.ec), water: avg(b.water), count: b.ph.length + b.temp.length }));
 }

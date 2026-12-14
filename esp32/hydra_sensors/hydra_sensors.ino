@@ -1,7 +1,7 @@
 // HydroSense water sensors - ESP32 DevKit
-//   pH board (PH-4502C)  Po -> D34, V+ -> 3V3, G -> GND
+//   pH board (PH-4502C)  Po -> D35, V+ -> 3V3, G -> GND
 //   DS18B20 adapter      DAT -> D4, VCC -> 3V3, GND -> GND  (adapter has its own pull-up)
-//   TDS/EC board (analog) A -> D35, + -> 3V3, - -> GND
+//   TDS/EC board (analog) A -> D32, + -> 3V3, - -> GND
 //   Ultrasonic HC-SR04   VCC -> VIN (5V), TRIG -> D5, GND -> GND,
 //                        ECHO -> 1k -> D18, and D18 -> 2k -> GND  (ECHO is 5 V: never wire it straight to D18)
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } to the HydroSense site every 1 s.
@@ -37,9 +37,9 @@
 const char* SYSTEM_ID     = "HS-4FBDF4";
 const char* SITE          = "https://hydra-five-blue.vercel.app";
 
-const int PH_PIN   = 34;
+const int PH_PIN   = 35;
 const int TEMP_PIN = 4;
-const int EC_PIN   = 35;
+const int EC_PIN   = 32;
 const int TRIG_PIN = 5;
 const int ECHO_PIN = 18;
 const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and EC every second
@@ -336,7 +336,7 @@ void setup() {
   Serial.begin(115200);
   Serial.setTimeout(50);
   delay(300);
-  Serial.println("\nHydroSense sensors: pH D34, temp D4, EC D35, water level D5/D18");
+  Serial.println("\nHydroSense sensors: pH D35, temp D4, EC D32, water level D5/D18");
   analogSetPinAttenuation(PH_PIN, ADC_11db);
   analogSetPinAttenuation(EC_PIN, ADC_11db);
   pinMode(TRIG_PIN, OUTPUT);
@@ -392,7 +392,7 @@ void loop() {
   float d = readDistance(tempOk ? t : NAN);
   if (!isnan(d)) { levelWindow.add(d); missed = 0; }
   else if (++missed > 5) levelWindow.clear();  // a few lost echoes are normal (waves, splashes)
-  float dist = levelWindow.n >= 3 ? levelWindow.median(15) : NAN;
+  float dist = levelWindow.n >= 3 ? levelWindow.median(5) : NAN;  // newest 5: follows a real change in ~3 s
   float level = !isnan(dist) && tankEmpty > tankFull ? constrain((tankEmpty - dist) / (tankEmpty - tankFull) * 100.0f, 0.0f, 100.0f) : NAN;
 
   Serial.printf("water=%s  ", isnan(dist) ? "no sensor" : (String(dist, 1) + " cm" + (isnan(level) ? "" : " " + String(level, 0) + "%")).c_str());

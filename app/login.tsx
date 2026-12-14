@@ -1,14 +1,15 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import hydraLogo from "../hydralogo.png";
+import Logo from "./logo";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
 import { TEMP_GRADES, tempGrade } from "./lib/temp-grade";
-import { ecGrade, ecToPpm } from "./lib/ec-grade";
+import { EC_OPTIMAL, ecGrade, ecToPpm } from "./lib/ec-grade";
 import { WATER_GRADES, waterGrade } from "./lib/water-grade";
 import PlantCamera from "./plant-camera";
 import LeafHealth from "./leaf-health";
+import { AnalyticsOverview, ReadingsTable, WaterLevelTrend, type SystemCheck } from "./analytics-overview";
 import { LEVELS, type LeafLevel } from "./lib/leaf-analysis";
 import SavedSnapshots from "./saved-snapshots";
 import ReportsView from "./reports-view";
@@ -95,10 +96,19 @@ type Telemetry = {
   temp: number | null;
   ec: number | null;
   waterDistance: number | null; // whole cm from the ultrasonic sensor down to the water
+  phVoltage: number | null; // raw sensor signals, shown even when they are not a valid reading
+  ecVoltage: number | null;
 };
 
-const NO_READINGS: Telemetry = { pH: null, temp: null, ec: null, waterDistance: null };
+const NO_READINGS: Telemetry = { pH: null, temp: null, ec: null, waterDistance: null, phVoltage: null, ecVoltage: null };
 const OFFLINE_AFTER_MS = 60_000;
+
+/** Why there is no reading, from the raw voltage. The ESP32 reads ~0.14 V on a pin without a signal and ~3.1 V at its maximum. */
+function noReadingReason(volts: number | null, pin: string): string {
+  if (volts === null) return "No reading";
+  if (volts < 0.17) return `No signal on ${pin}`;
+  return "Signal too high · check wiring";
+}
 
 // Target ranges for leafy greens; shared by the cards, anomaly check and alerts
 type Tone = "good" | "warn";
@@ -117,18 +127,6 @@ function readingStatus(kind: "pH" | "temp" | "ec", v: number): { label: string; 
   if (v > r[1]) return { label: "High", tone: "warn", tip: `${name} ${v} is above ${r[0]}–${r[1]}.` };
   return { label: "Normal", tone: "good", tip: `${name} ${v} is within ${r[0]}–${r[1]}.` };
 }
-/** Status of every sensor that has a reading */
-const readingStatuses = (t: Telemetry) => {
-  const list = (["pH", "temp", "ec"] as const).flatMap((k) => {
-    const v = t[k];
-    return v === null ? [] : [readingStatus(k, v)];
-  });
-  if (t.waterDistance !== null) {
-    const w = waterGrade(t.waterDistance);
-    list.push({ label: w.label, tone: w.ok ? "good" : "warn", tip: `Water level is ${w.label.toLowerCase()} (${t.waterDistance} cm from the sensor). ${w.message}` });
-  }
-  return list;
-};
 const NO_READING_BADGE = "inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200";
 
 type SystemAlert = { id: number; title: string; desc: string; time: string; type: "success" | "warning" };
@@ -177,22 +175,10 @@ type HistoricalDataPoint = {
   pH: number;
   temp: number;
   EC: number;
+  water: number; // cm from the sensor down to the water
 };
 
-// --- LOGO & SVG ICONS FROM AUTH SCREEN ---
-function HydroLogo({ size = 90 }) {
-  return (
-    <Image
-      src={hydraLogo}
-      alt="HydroSense"
-      width={size}
-      height={size}
-      className="object-contain"
-      style={{ width: size, height: size }}
-    />
-  );
-}
-
+// --- SVG ICONS FROM AUTH SCREEN ---
 function UserIcon() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
@@ -307,7 +293,7 @@ export default function App({
     const pull = async () => {
       try {
         const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&hours=24`, { cache: "no-store" });
-        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null }[] };
+        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] };
         if (stop || !series) return;
         setTrendsLive(series.length > 0);
         setChartData(
@@ -316,6 +302,7 @@ export default function App({
             pH: p.ph ?? NaN,
             temp: p.temp ?? NaN,
             EC: p.ec ?? NaN,
+            water: p.water ?? NaN,
           })),
         );
       } catch {
@@ -357,6 +344,8 @@ export default function App({
           temp: latest.temp ?? null,
           ec: latest.ec ?? null,
           waterDistance: latest.water_distance == null ? null : Math.round(latest.water_distance),
+          phVoltage: latest.ph_voltage ?? null,
+          ecVoltage: latest.ec_voltage ?? null,
         });
       } catch {
         // a short network problem keeps the last reading, but never for longer than a minute
@@ -401,29 +390,29 @@ export default function App({
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
-        <div className="px-4 lg:px-8 py-2 lg:py-0 lg:h-[89px] grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs lg:text-base font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-white/10">
+        <div className="px-4 lg:px-8 py-2 lg:py-0 lg:h-[89px] grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs lg:text-base font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-white/10 lg:bg-white lg:text-[#1f3324] lg:border-[#a3c585]/40 lg:shadow-sm">
           <span className="justify-self-start">
             {new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
           </span>
           <div className="flex items-center gap-2.5">
-            <span className="lg:hidden"><HydroLogo size={32} /></span>
-            <span className="hidden lg:inline"><HydroLogo size={48} /></span>
+            <span className="lg:hidden"><Logo size={32} /></span>
+            <span className="hidden lg:inline"><Logo size={46} /></span>
             <div className="leading-tight tracking-normal">
-              <div className="text-base lg:text-lg font-bold tracking-tight text-white">
-                Hydro<span className="text-[#a8d46f]">Sense</span>
+              <div className="text-base lg:text-lg font-bold tracking-tight text-white lg:text-[#1f3324]">
+                Hydro<span className="text-[#a8d46f] lg:text-[#5a8a2e]">Sense</span>
               </div>
-              <div className="hidden sm:block text-[10px] font-normal uppercase tracking-[0.18em] text-[#c9d6b5]/70">Smart Hydroponics</div>
+              <div className="hidden sm:block text-[10px] font-normal uppercase tracking-[0.18em] text-[#c9d6b5]/70 lg:text-stone-500">Smart Hydroponics</div>
             </div>
           </div>
           <span className="justify-self-end flex items-center gap-2">
             <span
               title={liveSensors ? "Live readings from your ESP32 sensors" : "Sensors offline - no readings"}
-              className={`hidden sm:inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f]" : "bg-white/10 text-white/60"}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f] lg:bg-[#7cb342]/15 lg:text-[#4f7f25]" : "bg-white/10 text-white/60 lg:bg-stone-100 lg:text-stone-500"}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#a8d46f] animate-pulse" : "bg-white/40"}`} />
-              {liveSensors ? "Sensors live" : "Sensors offline"}
+              <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#a8d46f] lg:bg-[#7cb342] animate-pulse" : "bg-white/40 lg:bg-stone-400"}`} />
+              <span><span className="hidden sm:inline">Sensors </span><span className="capitalize sm:normal-case">{liveSensors ? "live" : "offline"}</span></span>
             </span>
-            {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+            <span className="hidden sm:inline">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </span>
         </div>
 
@@ -434,16 +423,20 @@ export default function App({
               user={currentUser}
               telemetry={telemetry}
               liveSensors={liveSensors}
+              lastUpdated={lastUpdated}
               language={language}
-              onNavigateAnalytics={() => setActiveTab("analytics")}
+              onNavigateAnalytics={() => {
+                setAnalyticsSubTab("plant"); // opened from the leaf card
+                setActiveTab("analytics");
+              }}
               onOpenSettings={() => setProfileOpen(true)}
+              onOpenAlerts={() => setActiveTab("alerts")}
             />
           )}
 
           {activeTab === "analytics" && (
             <AnalyticsView
               telemetry={telemetry}
-              liveSensors={liveSensors}
               chartData={chartData}
               trendsLive={trendsLive}
               subTab={analyticsSubTab}
@@ -607,7 +600,7 @@ function AuthScreen({
   const copy =
     language === "tl"
       ? {
-          subtitle: "Pagsubaybay sa hydroponics gamit ang IoT",
+          subtitle: "IoT-Based Hydroponics Monitoring Using Multimodal Plant Health Analytics and Water Quality Anomaly Detection",
           welcomeBack: "Maligayang pagbabalik",
           createAccount: "Gumawa ng account",
           signInDescription: "Mag-sign in para subaybayan ang iyong hydroponic system",
@@ -635,7 +628,7 @@ function AuthScreen({
           includesUppercase: "May malaking titik",
         }
       : {
-          subtitle: "IoT-Based Hydroponics Monitoring",
+          subtitle: "IoT-Based Hydroponics Monitoring Using Multimodal Plant Health Analytics and Water Quality Anomaly Detection",
           welcomeBack: "Welcome Back",
           createAccount: "Create Account",
           signInDescription: "Sign in to monitor your hydroponic system",
@@ -735,19 +728,13 @@ function AuthScreen({
       <div className="auth-content relative z-10 w-full max-w-105 flex flex-col items-center">
         {/* Brand */}
         <div className="auth-brand flex flex-col items-center text-center mb-6">
-          <Image
-            src={hydraLogo}
-            alt={mode === "signin" ? "Hydra sign in" : "Hydra create account"}
-            width={96}
-            height={96}
-            className="auth-brand-image object-contain"
-          />
+          <Logo size={72} className="auth-brand-image" />
           <h1 className="m-0 text-3xl font-bold tracking-tight text-[#132118] mt-2">
             {initialName.trim()
               ? `${language === "tl" ? "Kumusta" : "Hello"}, ${initialName.trim()}!`
               : language === "tl" ? "Maligayang pagdating!" : "Welcome!"}
           </h1>
-          <p className="auth-brand-subtitle mt-1 text-xs text-slate-600">
+          <p className="auth-brand-subtitle mt-1 text-xs text-balance text-slate-600">
             {copy.subtitle}
           </p>
         </div>
@@ -979,36 +966,16 @@ function AuthScreen({
   );
 }
 
-// ============================================================================
-// HOME / DASHBOARD VIEW (MATCHES IMAGE 1 PREVIEW)
-// ============================================================================
-function HomeView({
-  user,
-  telemetry,
-  liveSensors,
-  language,
-  onNavigateAnalytics,
-  onOpenSettings,
-}: {
-  user: UserData;
-  telemetry: Telemetry;
-  liveSensors: boolean;
-  language: Language;
-  onNavigateAnalytics: () => void;
-  onOpenSettings: () => void;
-}) {
-  const phStatus = telemetry.pH === null ? null : readingStatus("pH", telemetry.pH);
-  const tempStatus = telemetry.temp === null ? null : readingStatus("temp", telemetry.temp);
-  const ec = telemetry.ec === null ? null : ecGrade(telemetry.ec);
-  const water = telemetry.waterDistance === null ? null : waterGrade(telemetry.waterDistance);
+type LatestLeaf = { t: number; level: LeafLevel; health: number; image: string };
 
-  // Latest real Snapshot AI result saved to this account
-  const [leaf, setLeaf] = useState<{ t: number; level: LeafLevel; health: number; image: string } | null>(null);
+/** Latest real Snapshot AI result saved to this account */
+function useLatestLeaf(systemId: string): LatestLeaf | null {
+  const [leaf, setLeaf] = useState<LatestLeaf | null>(null);
   useEffect(() => {
     let stop = false;
     const load = async () => {
       try {
-        const res = await fetch(`/api/plant-data?systemId=${encodeURIComponent(user.systemId)}&snapshots=1`);
+        const res = await fetch(`/api/plant-data?systemId=${encodeURIComponent(systemId)}&snapshots=1`);
         const snap = (await res.json()).snapshots?.[0];
         if (!stop && snap) setLeaf({ t: snap.t, level: snap.analysis.level, health: snap.analysis.health, image: snap.overlay });
       } catch {
@@ -1021,70 +988,110 @@ function HomeView({
       stop = true;
       clearInterval(timer);
     };
-  }, [user.systemId]);
+  }, [systemId]);
+  return leaf;
+}
+
+const SCAN_MAX_AGE_MS = 24 * 60 * 60_000; // an older scan says nothing about the plant now
+
+/** Everything the Analytics page checks: water sensors + leaf scan */
+function buildChecks(t: Telemetry, leaf: LatestLeaf | null): SystemCheck[] {
+  const offline = Object.values(t).every((v) => v === null);
+  const sensor = (name: string, target: string, value: string | null, status: { label: string; tone: Tone; tip: string } | null, missing: string): SystemCheck =>
+    value !== null && status
+      ? { area: "water", name, target, value, state: status.tone, label: status.label, tip: status.tip }
+      : {
+          area: "water", name, target, value: "--", state: "none", label: offline ? "Sensors offline" : missing,
+          tip: offline ? "No data from the ESP32. Check its power and Wi-Fi." : "No valid reading, so this could not be checked. Check the sensor's wires and probe.",
+        };
+  const water = t.waterDistance === null ? null : waterGrade(t.waterDistance);
+  const checks = [
+    sensor("pH", "5.5–6.5", t.pH === null ? null : String(t.pH), t.pH === null ? null : readingStatus("pH", t.pH), noReadingReason(t.phVoltage, "D35")),
+    sensor("Temperature", "18–22 °C", t.temp === null ? null : `${t.temp} °C`, t.temp === null ? null : readingStatus("temp", t.temp), "No reading"),
+    sensor("EC / TDS", EC_OPTIMAL, t.ec === null ? null : `${t.ec} mS/cm`, t.ec === null ? null : readingStatus("ec", t.ec), noReadingReason(t.ecVoltage, "D32")),
+    sensor("Water distance", "5–8 cm", t.waterDistance === null ? null : `${t.waterDistance} cm`, water && { label: water.label, tone: water.ok ? "good" : "warn", tip: water.message }, "No reading"),
+  ];
+
+  const plant = { area: "plant" as const, name: "Leaf condition", target: "Healthy" };
+  if (!leaf) return [...checks, { ...plant, value: "--", state: "none", label: "No scan yet", tip: "Open Plant Monitoring with the camera live to scan the leaves." }];
+  const when = new Date(leaf.t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  if (Date.now() - leaf.t > SCAN_MAX_AGE_MS) return [...checks, { ...plant, value: "--", state: "none", label: "Scan is old", tip: `The last scan was ${when}. Open Plant Monitoring to scan again.` }];
+  if (leaf.level === "none") return [...checks, { ...plant, value: "--", state: "none", label: "No plant in picture", tip: `The scan on ${when} found no plant. Point the camera at the leaves.` }];
+  return [...checks, { ...plant, value: `${Math.round(leaf.health)}%`, state: leaf.level === "healthy" ? "good" : "warn", label: LEVELS[leaf.level].label, tip: `${LEVELS[leaf.level].advice} Last scan: ${when}.` }];
+}
+
+// ============================================================================
+// HOME / DASHBOARD VIEW (MATCHES IMAGE 1 PREVIEW)
+// ============================================================================
+function HomeView({
+  user,
+  telemetry,
+  liveSensors,
+  lastUpdated,
+  language,
+  onNavigateAnalytics,
+  onOpenSettings,
+  onOpenAlerts,
+}: {
+  user: UserData;
+  telemetry: Telemetry;
+  liveSensors: boolean;
+  lastUpdated: string;
+  language: Language;
+  onNavigateAnalytics: () => void;
+  onOpenSettings: () => void;
+  onOpenAlerts: () => void;
+}) {
+  const phStatus = telemetry.pH === null ? null : readingStatus("pH", telemetry.pH);
+  const tempStatus = telemetry.temp === null ? null : readingStatus("temp", telemetry.temp);
+  const ec = telemetry.ec === null ? null : ecGrade(telemetry.ec);
+  const water = telemetry.waterDistance === null ? null : waterGrade(telemetry.waterDistance);
+
+  const leaf = useLatestLeaf(user.systemId);
 
   return (
     <div className="space-y-4 animate-fadeIn">
-      {/* Brand Header */}
-      <div className="flex justify-between items-center py-2">
-        <button
-          onClick={onOpenSettings}
-          aria-label="Settings"
-          className="p-2 rounded-lg bg-stone-500/5 border border-stone-200 text-slate-300 hover:bg-stone-500/10"
-        >
-          <Sliders className="w-5 h-5" />
-        </button>
-
-        <div className="flex flex-col items-center">
-          <div className="flex items-center gap-2">
-            <HydroLogo size={28} />
-            <h1 className="text-xl font-bold tracking-tight text-[#1f3324]">
-              Hydro<span className="text-[#5a8a2e]">Sense</span>
-            </h1>
-          </div>
-          <span className="text-[10px] text-stone-600/70 tracking-wider">Dashboard</span>
-        </div>
-
-        <button className="relative p-2 rounded-lg bg-stone-500/5 border border-stone-200 text-slate-300 hover:bg-stone-500/10">
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#7cb342]" />
-        </button>
-      </div>
-
       {/* Greeting Banner */}
       <div className="rounded-2xl p-4 bg-linear-to-r from-white/80 to-white/90 border border-[#a3c585]/20 flex items-center gap-3 backdrop-blur-md shadow-lg">
         <div className="w-12 h-12 rounded-xl bg-[#7cb342]/20 border border-[#7cb342]/40 flex items-center justify-center text-[#4f7f25] shrink-0">
           <User className="w-6 h-6" />
         </div>
-        <div>
-          <h2 className="text-base font-bold text-[#1f3324] leading-snug">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-base font-bold text-[#1f3324] leading-snug">
             {getTimeBasedGreeting(language)}, {user.name}!
-          </h2>
-          <p className="text-xs text-stone-800/80">{liveSensors ? "Your hydroponic sensors are online." : "Your hydroponic sensors are offline."}</p>
+          </h1>
+          <p className="text-xs text-stone-800/80">{liveSensors ? "Here is your hydroponic system at a glance." : "No sensor readings. Check the ESP32's power and Wi-Fi."}</p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={onOpenAlerts}
+            aria-label="Alerts"
+            title="Alerts"
+            className="p-2.5 rounded-xl bg-white border border-[#a3c585]/40 text-[#4f7f25] hover:bg-[#7cb342]/10 hover:border-[#7cb342]/60 transition"
+          >
+            <Bell className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Settings"
+            title="Settings"
+            className="p-2.5 rounded-xl bg-white border border-[#a3c585]/40 text-[#4f7f25] hover:bg-[#7cb342]/10 hover:border-[#7cb342]/60 transition"
+          >
+            <Sliders className="w-5 h-5" />
+          </button>
         </div>
       </div>
 
       {/* Hydroponic Plant Banner Image */}
       <div className="relative rounded-2xl overflow-hidden border border-[#a3c585]/20 shadow-lg group">
         <img
-          src="https://images.unsplash.com/photo-1558449028-b53a39d100fc?auto=format&fit=crop&w=800&q=80"
-          alt="Hydroponic Crops"
-          className="w-full h-32 lg:h-56 object-cover transition-transform duration-500 group-hover:scale-105"
+          src="/farm-banner.jpg"
+          alt="Lettuce growing at Greentop Hydroponic Farm"
+          className="w-full h-32 lg:h-56 object-cover object-[50%_12%] transition-transform duration-500 group-hover:scale-105"
         />
         <div className="absolute inset-0 bg-linear-to-t from-[#f6f4ec] via-transparent to-transparent" />
-        <div className="absolute bottom-3 left-3 right-3 flex justify-between items-center">
-          <span className="text-xs font-semibold text-white/90 bg-black/40 px-2.5 py-1 rounded-full backdrop-blur-md border border-stone-200">
-            Sensor Status
-          </span>
-          <span
-            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-medium backdrop-blur-md ${
-              liveSensors ? "bg-[#7cb342]/20 border-[#7cb342]/50 text-[#4f7f25]" : "bg-white/80 border-stone-300 text-stone-600"
-            }`}
-          >
-            <span className={`w-2 h-2 rounded-full ${liveSensors ? "bg-[#7cb342] animate-pulse" : "bg-stone-400"}`} />
-            {liveSensors ? "Online" : "Offline"}
-          </span>
-        </div>
       </div>
 
       {/* Water Quality: pH, Temperature, EC/TDS, Water level */}
@@ -1092,14 +1099,7 @@ function HomeView({
       <div className="flex items-center gap-2 mb-3">
         <Droplets className="w-4 h-4 text-[#6b9a3d]" />
         <h3 className="text-xs font-semibold text-stone-800 tracking-wider uppercase">Water Quality</h3>
-        <span
-          className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
-            liveSensors ? "bg-[#7cb342]/10 border-[#7cb342]/30 text-[#4f7f25]" : "bg-stone-100 border-stone-200 text-stone-500"
-          }`}
-        >
-          <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#7cb342] animate-pulse" : "bg-stone-400"}`} />
-          {liveSensors ? "Live · ESP32" : "Sensors offline · no readings"}
-        </span>
+        <span className="ml-auto text-[10px] text-stone-500 tabular-nums">{liveSensors ? `Updated ${lastUpdated}` : "No readings"}</span>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
         {/* pH Card */}
@@ -1116,8 +1116,9 @@ function HomeView({
               {phStatus.label}
             </span>
           ) : (
-            <span className={NO_READING_BADGE}>No reading</span>
+            <span className={NO_READING_BADGE}>{noReadingReason(telemetry.phVoltage, "D35")}</span>
           )}
+          {telemetry.phVoltage !== null && <p className="text-[11px] text-stone-600 mt-1.5 tabular-nums">Signal: {telemetry.phVoltage.toFixed(2)} V</p>}
         </div>
 
         {/* Temperature Card */}
@@ -1167,10 +1168,10 @@ function HomeView({
           {telemetry.ec !== null && <div className="text-xs text-stone-600 mb-1.5">≈ {ecToPpm(telemetry.ec)} ppm TDS</div>}
           {!ec ? (
             <span
-              title="Put the TDS probe in the water and check its wires: A to D35, + to 3V3, - to GND"
+              title="Put the TDS probe in the water and check its wires: A to D32, + to 3V3, - to GND"
               className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200"
             >
-              {liveSensors ? "No reading · check probe" : "No reading"}
+              {noReadingReason(telemetry.ecVoltage, "D32")}
             </span>
           ) : (
             <>
@@ -1180,6 +1181,7 @@ function HomeView({
               <p className="text-[11px] text-stone-600 leading-snug mt-1.5">{ec.message}</p>
             </>
           )}
+          {telemetry.ecVoltage !== null && <p className="text-[11px] text-stone-600 mt-1.5 tabular-nums">Signal: {telemetry.ecVoltage.toFixed(2)} V</p>}
         </div>
 
         {/* Water Level Card */}
@@ -1258,7 +1260,6 @@ function HomeView({
 // ============================================================================
 function AnalyticsView({
   telemetry,
-  liveSensors,
   chartData,
   trendsLive,
   subTab,
@@ -1267,56 +1268,42 @@ function AnalyticsView({
 }: {
   user: UserData;
   telemetry: Telemetry;
-  liveSensors: boolean;
   chartData: HistoricalDataPoint[];
   trendsLive?: boolean;
   subTab: AnalyticsSubTab;
   setSubTab: React.Dispatch<React.SetStateAction<AnalyticsSubTab>>;
 }) {
   const grade = telemetry.temp === null ? null : tempGrade(telemetry.temp);
+  const checks = buildChecks(telemetry, useLatestLeaf(user.systemId));
   return (
     <div className="space-y-4 animate-fadeIn">
       {/* View Header */}
       <div className="flex items-center justify-between py-2">
         <h2 className="text-lg font-bold text-[#1f3324]">Analytics & Insights</h2>
-        <span className="text-[11px] text-[#5a8a2e] font-mono bg-[#a3c585]/10 px-2.5 py-0.5 rounded-full border border-[#a3c585]/20">
-          {liveSensors ? "Sensors live" : "Sensors offline"}
-        </span>
       </div>
 
       {/* Sub-tab Switcher: Overview | Plant Health | Water Quality */}
       <div className="grid grid-cols-3 p-1 rounded-xl bg-white border border-stone-200 text-xs">
-        <button
-          onClick={() => setSubTab("overview")}
-          className={`py-2 rounded-lg font-medium transition ${
-            subTab === "overview"
-              ? "bg-[#7cb342] text-[#1e3324] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
-              : "text-slate-300 hover:text-stone-900"
-          }`}
-        >
-          Overview
-        </button>
-        <button
-          onClick={() => setSubTab("plant")}
-          className={`py-2 rounded-lg font-medium transition ${
-            subTab === "plant"
-              ? "bg-[#7cb342] text-[#1e3324] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
-              : "text-slate-300 hover:text-stone-900"
-          }`}
-        >
-          Plant Health
-        </button>
-        <button
-          onClick={() => setSubTab("water")}
-          className={`py-2 rounded-lg font-medium transition ${
-            subTab === "water"
-              ? "bg-[#7cb342] text-[#1e3324] font-bold shadow-[0_0_12px_rgba(16,221,160,0.4)]"
-              : "text-slate-300 hover:text-stone-900"
-          }`}
-        >
-          Water Quality
-        </button>
+        {([["overview", "Overview"], ["plant", "Plant Health"], ["water", "Water Quality"]] as const).map(([tab, label]) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={subTab === tab}
+            onClick={() => setSubTab(tab)}
+            className={`py-2 rounded-lg transition ${
+              subTab === tab ? "bg-[#7cb342] text-[#1e3324] font-bold" : "font-medium text-stone-600 hover:bg-[#7cb342]/10 hover:text-stone-900"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
+
+      {subTab === "overview" && <AnalyticsOverview checks={checks} onOpen={setSubTab} />}
+
+      {subTab === "water" && (
+      <>
+      <ReadingsTable checks={checks.filter((c) => c.area === "water")} />
 
       {/* Sensor Trends (Last 24 Hours) - Interactive Chart */}
       <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
@@ -1338,7 +1325,7 @@ function AnalyticsView({
         <div className="flex items-center gap-4 text-[11px] mb-3 text-stone-800">
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#a3c585]" />
-            <span>pH</span>
+            <span>pH{chartData.every((p) => Number.isNaN(p.pH)) && <span className="text-stone-500"> · no readings yet</span>}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#FFB800]" />
@@ -1385,12 +1372,14 @@ function AnalyticsView({
                 }}
               />
               <Area yAxisId="temp" type="monotone" dataKey="temp" name="Temp (°C)" stroke="#FFB800" strokeWidth={2} fillOpacity={1} fill="url(#colorTemp)" connectNulls />
-              <Area yAxisId="ph" type="monotone" dataKey="EC" name="EC (mS/cm)" stroke="#A855F7" strokeWidth={2} fillOpacity={1} fill="url(#colorEC)" connectNulls />
-              <Area yAxisId="ph" type="monotone" dataKey="pH" name="pH" stroke="#7cb342" strokeWidth={2} fillOpacity={1} fill="url(#colorPH)" connectNulls />
+              <Area yAxisId="ph" type="monotone" dataKey="EC" name="EC (mS/cm)" stroke="#A855F7" strokeWidth={2} fillOpacity={1} fill="url(#colorEC)" dot={{ r: 2 }} />
+              <Area yAxisId="ph" type="monotone" dataKey="pH" name="pH" stroke="#7cb342" strokeWidth={2} fillOpacity={1} fill="url(#colorPH)" dot={{ r: 2 }} />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       </div>
+
+      <WaterLevelTrend points={chartData} />
 
       {/* Water temperature grading */}
       <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 shadow-lg">
@@ -1439,47 +1428,14 @@ function AnalyticsView({
         <p className="mt-2 text-[10px] text-stone-500">Leafy greens like lettuce prefer the cooler end (18–20°C) and bolt or turn bitter when warm.</p>
       </div>
 
-      {/* AI Leaf Dryness Analysis */}
-      <LeafHealth user={user} sensors={telemetry} />
+      </>
+      )}
 
-      {/* Snapshot AI pictures saved to this account */}
-      <SavedSnapshots systemId={user.systemId} />
-
-      {/* Anomaly Detection Card (from the live readings) */}
-      <div className="p-4 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-lg">
-        <div className="flex items-center gap-2 mb-3">
-          <ShieldCheck className="w-4 h-4 text-[#4f7f25]" />
-          <h3 className="text-xs font-bold text-[#1f3324] tracking-wide">Anomaly Detection</h3>
-        </div>
-
-        {(() => {
-          const statuses = readingStatuses(telemetry);
-          const issues = statuses.filter((x) => x.tone === "warn");
-          if (!statuses.length) return <p className="text-[11px] text-stone-600">No sensor readings to check right now.</p>;
-          const ok = issues.length === 0;
-          return (
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 mt-0.5 border ${
-                  ok ? "bg-[#7cb342]/20 border-[#7cb342]/40 text-[#4f7f25]" : "bg-amber-100 border-amber-300 text-amber-700"
-                }`}
-              >
-                {ok ? <CheckCircle2 className="w-5 h-5" /> : <AlertTriangle className="w-5 h-5" />}
-              </div>
-              <div>
-                <div className={`text-xs font-bold ${ok ? "text-[#4f7f25]" : "text-amber-800"}`}>
-                  {ok ? "No anomaly detected" : `${issues.length} reading${issues.length > 1 ? "s" : ""} out of range`}
-                </div>
-                <p className="text-[11px] text-stone-800/80 leading-relaxed mt-1">
-                  {ok
-                    ? statuses.map((i) => i.tip).join(" ")
-                    : issues.map((i) => i.tip).join(" ")}
-                </p>
-              </div>
-            </div>
-          );
-        })()}
+      {/* Hidden, not removed, on the other tabs: it also sends the automatic leaf alert emails */}
+      <div className={subTab === "plant" ? "" : "hidden"}>
+        <LeafHealth user={user} sensors={telemetry} />
       </div>
+      {subTab === "plant" && <SavedSnapshots systemId={user.systemId} />}
     </div>
   );
 }
