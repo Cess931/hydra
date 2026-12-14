@@ -25,3 +25,10 @@ body {
 .robot-float { animation: robot-float 3s ease-in-out infinite; }
 .robot-eye { transform-box: fill-box; transform-origin: center; animation: robot-blink 4s infinite; }
 @media (prefers-reduced-motion: reduce) { .robot-float, .robot-eye { animation: none } }
+
+/* Loading screen */
+@keyframes loading-spin { to { transform: rotate(360deg) } }
+@keyframes loading-appear { to { opacity: 1 } }
+.loading-ring { width: 36px; height: 36px; border-radius: 50%; border: 3px solid #d9e2cc; border-top-color: #5a8a2e; animation: loading-spin 0.9s linear infinite; }
+.loading-slow { opacity: 0; animation: loading-appear 0.3s 8s forwards; }
+@media (prefers-reduced-motion: reduce) { .loading-ring { animation-duration: 3s } }
