@@ -7,18 +7,18 @@ import { db } from "./supabase";
 
 export const ADMIN_COOKIE = "hydra-admin";
 
-function sign(value: string, secret: string) {
+export function sign(value: string, secret: string) {
   return createHmac("sha256", secret).update(value).digest("hex");
 }
 
-function safeEqual(a: string, b: string) {
+export function safeEqual(a: string, b: string) {
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
   return ab.length === bb.length && timingSafeEqual(ab, bb);
 }
 
-/** Secret used to sign admin session cookies */
-function sessionSecret(): string | null {
+/** Secret used to sign session cookies */
+export function sessionSecret(): string | null {
   if (process.env.ADMIN_SESSION_SECRET) return process.env.ADMIN_SESSION_SECRET;
   if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
     return createHash("sha256").update("hydra-admin-session:" + process.env.SUPABASE_SERVICE_ROLE_KEY).digest("hex");

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { endFarmerSession, startFarmerSession } from "../../lib/farmer-session";
 import { findByQr } from "../../lib/farmers";
 
 // Farmer signs in by scanning / uploading their QR badge
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
       { status: 401 },
     );
   }
+  await startFarmerSession(farmer);
   return NextResponse.json({
     user: {
       name: farmer.name,
@@ -19,4 +21,10 @@ export async function POST(request: Request) {
       systemId: farmer.systemId,
     },
   });
+}
+
+// Sign out
+export async function DELETE() {
+  await endFarmerSession();
+  return NextResponse.json({ ok: true });
 }

@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Loader2, Video } from "lucide-react";
 import { createClient } from "@supabase/supabase-js";
+import LettuceCheck from "./lettuce-check";
 import PlantInsights from "./plant-insights";
 import { analyzeLeaves, healthScore } from "./lib/leaf-analysis";
+import { toJpeg } from "./lib/to-jpeg";
 import { FRAME_EVENT, INFO_EVENT, SUPABASE_PUBLIC_URL, SUPABASE_PUBLISHABLE_KEY, cameraChannel, type CameraInfo } from "./lib/camera-live";
 
 type Status = "loading" | "unassigned" | "idle" | "connecting" | "live" | "error";
@@ -29,16 +31,6 @@ export type SavedReading = { t: number; health: number; exactDryness: number };
 
 // Farmer view: uses only the ESP32-CAM the admin assigned to this system
 const SNAPSHOT_EVERY_S = 10;
-
-/** Scale an image element into a small JPEG data URL */
-function toJpeg(img: HTMLImageElement, maxSide: number) {
-  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement("canvas");
-  c.width = Math.round(img.naturalWidth * scale);
-  c.height = Math.round(img.naturalHeight * scale);
-  c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.8);
-}
 
 const POLL_MS = 300;
 const STALE_MS = 20000; // no new frame for 20s = camera offline
@@ -259,7 +251,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
                 <Video className="w-7 h-7" />
               )}
             </div>
-            <p className="text-sm text-stone-800/80 max-w-sm">{message[status]}</p>
+            <p className="text-sm text-stone-200 max-w-sm">{message[status]}</p>
           </div>
         )}
 
@@ -323,6 +315,8 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
       {saveError && (
         <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-700 text-xs">{saveError}</div>
       )}
+
+      {systemId && <LettuceCheck live={live} getFrame={getFrame} />}
 
       {/* Live plant analysis + this account's history */}
       {systemId && <PlantInsights live={live} getFrame={getFrame} readings={readings} />}

@@ -2,11 +2,12 @@ import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Logo from "./logo";
+import KpiCard, { type Scale } from "./kpi-card";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
 import { TEMP_GRADES, tempGrade } from "./lib/temp-grade";
 import { EC_OPTIMAL, ecGrade, ecToPpm } from "./lib/ec-grade";
-import { WATER_GRADES, waterGrade } from "./lib/water-grade";
+import { MAX_TANK_CM, waterGrade } from "./lib/water-grade";
 import PlantCamera from "./plant-camera";
 import LeafHealth from "./leaf-health";
 import { AnalyticsOverview, ReadingsTable, WaterLevelTrend, type SystemCheck } from "./analytics-overview";
@@ -127,7 +128,18 @@ function readingStatus(kind: "pH" | "temp" | "ec", v: number): { label: string; 
   if (v > r[1]) return { label: "High", tone: "warn", tip: `${name} ${v} is above ${r[0]}–${r[1]}.` };
   return { label: "Normal", tone: "good", tip: `${name} ${v} is within ${r[0]}–${r[1]}.` };
 }
-const NO_READING_BADGE = "inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200";
+/** Short badge for a card without a reading; the full reason is in its tooltip */
+const noSignal = (volts: number | null, pin: string) => ({
+  label: volts === null ? "No reading" : volts < 0.17 ? "No signal" : "Check wiring",
+  tip: noReadingReason(volts, pin),
+  badge: "bg-stone-100 text-stone-600 border-stone-200",
+});
+
+// Card colour scales; the band edges match the grades in app/lib
+const PH_SCALE: Scale = { min: 3, bands: [{ to: 5.5, color: "orange" }, { to: 6.5, color: "green" }, { to: 10, color: "orange" }] };
+const TEMP_SCALE: Scale = { min: 10, bands: [{ to: 15, color: "blue" }, { to: 18, color: "yellow" }, { to: 22, color: "green" }, { to: 24, color: "yellow" }, { to: 26, color: "orange" }, { to: 30, color: "red" }] };
+const EC_SCALE: Scale = { min: 0, bands: [{ to: 0.8, color: "orange" }, { to: 1.2, color: "yellow" }, { to: 2.4, color: "green" }, { to: 3, color: "orange" }, { to: 4, color: "red" }] };
+const WATER_SCALE: Scale = { min: 0, bands: [{ to: 4.5, color: "orange" }, { to: 8.5, color: "green" }, { to: 10.5, color: "orange" }, { to: 20, color: "red" }] };
 
 type SystemAlert = { id: number; title: string; desc: string; time: string; type: "success" | "warning" };
 /** Alerts from real readings only: nothing is said about a sensor without a reading */
@@ -369,6 +381,7 @@ export default function App({
   };
 
   const handleLogout = () => {
+    fetch("/api/qr-login", { method: "DELETE" }).catch(() => {});
     setCurrentUser(null);
     setActiveTab("home");
   };
@@ -549,7 +562,11 @@ export default function App({
         </nav>
       </div>
 
-      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec, waterDistance: telemetry.waterDistance }} live={liveSensors} name={currentUser.name} onNavigate={(tab) => setActiveTab(tab)} />
+      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec, waterDistance: telemetry.waterDistance }} live={liveSensors} name={currentUser.name} onNavigate={(target) => {
+        if (target === "water") setAnalyticsSubTab("water");
+        if (target === "plant") setAnalyticsSubTab("plant");
+        setActiveTab(target === "water" || target === "plant" ? "analytics" : target);
+      }} onSignInAgain={handleLogout} />
 
       {profileOpen && (
         <ProfileModal
@@ -1102,116 +1119,43 @@ function HomeView({
         <span className="ml-auto text-[10px] text-stone-500 tabular-nums">{liveSensors ? `Updated ${lastUpdated}` : "No readings"}</span>
       </div>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 lg:gap-4">
-        {/* pH Card */}
-        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
-          <div className="flex items-center gap-2 mb-1">
-            <Droplets className="w-5 h-5 text-[#6b9a3d]" />
-            <span className="text-xs text-stone-800/80 font-medium">pH</span>
-          </div>
-          <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
-            {telemetry.pH ?? "--"}
-          </div>
-          {phStatus ? (
-            <span title={phStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${badgeClass(phStatus.tone)}`}>
-              {phStatus.label}
-            </span>
-          ) : (
-            <span className={NO_READING_BADGE}>{noReadingReason(telemetry.phVoltage, "D35")}</span>
-          )}
-          {telemetry.phVoltage !== null && <p className="text-[11px] text-stone-600 mt-1.5 tabular-nums">Signal: {telemetry.phVoltage.toFixed(2)} V</p>}
-        </div>
-
-        {/* Temperature Card */}
-        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
-          <div className="flex items-center gap-2 mb-1">
-            <Thermometer className="w-5 h-5 text-[#6b9a3d]" />
-            <span className="text-xs text-stone-800/80 font-medium">Temperature</span>
-          </div>
-          <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
-            {telemetry.temp ?? "--"} <span className="text-base font-sans font-normal text-stone-600">°C</span>
-          </div>
-          {tempStatus && telemetry.temp !== null ? (
-            <span title={tempStatus.tip} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${tempGrade(telemetry.temp).badge}`}>
-              {tempStatus.label}
-            </span>
-          ) : (
-            <span className={NO_READING_BADGE}>No reading</span>
-          )}
-          {/* 10-30 C scale with the grade bands and a marker */}
-          <div className="relative mt-2.5 h-1.5 rounded-full overflow-hidden flex" title="Below 15 too cold · 15-18 acceptable · 18-22 optimal · 22-24 acceptable · 24-26 warning · above 26 critical">
-            <span className="bg-sky-400" style={{ width: "25%" }} />
-            <span className="bg-yellow-300" style={{ width: "15%" }} />
-            <span className="bg-[#7cb342]" style={{ width: "20%" }} />
-            <span className="bg-yellow-300" style={{ width: "10%" }} />
-            <span className="bg-orange-400" style={{ width: "10%" }} />
-            <span className="bg-red-400" style={{ width: "20%" }} />
-          </div>
-          <div className="relative h-2">
-            {telemetry.temp !== null && (
-              <span
-                className="absolute -top-0.5 w-0 h-0 border-x-4 border-x-transparent border-b-[6px] border-b-[#1f3324] -translate-x-1/2 transition-all"
-                style={{ left: `${Math.min(100, Math.max(0, ((telemetry.temp - 10) / 20) * 100))}%` }}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* EC / TDS Card */}
-        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
-          <div className="flex items-center gap-2 mb-1">
-            <Zap className="w-5 h-5 text-[#6b9a3d]" />
-            <span className="text-xs text-stone-800/80 font-medium">EC / TDS</span>
-          </div>
-          <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
-            {telemetry.ec ?? "--"} <span className="text-xs font-sans font-normal text-stone-600">mS/cm</span>
-          </div>
-          {telemetry.ec !== null && <div className="text-xs text-stone-600 mb-1.5">≈ {ecToPpm(telemetry.ec)} ppm TDS</div>}
-          {!ec ? (
-            <span
-              title="Put the TDS probe in the water and check its wires: A to D32, + to 3V3, - to GND"
-              className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border bg-stone-100 text-stone-500 border-stone-200"
-            >
-              {noReadingReason(telemetry.ecVoltage, "D32")}
-            </span>
-          ) : (
-            <>
-              <span title={ec.range} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${ec.badge}`}>
-                {ec.label}
-              </span>
-              <p className="text-[11px] text-stone-600 leading-snug mt-1.5">{ec.message}</p>
-            </>
-          )}
-          {telemetry.ecVoltage !== null && <p className="text-[11px] text-stone-600 mt-1.5 tabular-nums">Signal: {telemetry.ecVoltage.toFixed(2)} V</p>}
-        </div>
-
-        {/* Water Level Card */}
-        <div className="p-3.5 rounded-2xl bg-white border border-[#a3c585]/25 backdrop-blur-md shadow-md hover:border-[#b5cf8a]/50 transition">
-          <div className="flex items-center gap-2 mb-1">
-            <Waves className="w-5 h-5 text-[#6b9a3d]" />
-            <span className="text-xs text-stone-800/80 font-medium">Water Level</span>
-          </div>
-          <div className="text-2xl font-extrabold text-[#1f3324] my-1 font-mono tracking-tight">
-            {telemetry.waterDistance ?? "--"} <span className="text-xs font-sans font-normal text-stone-600">cm to water</span>
-          </div>
-          {water ? (
-            <>
-              <div className="grid grid-cols-3 gap-1 mb-2">
-                {WATER_GRADES.map((g) => (
-                  <div key={g.label} className={g === water ? "" : "opacity-30"}>
-                    <div className={`h-1.5 rounded-full ${g.bar}`} />
-                    <div className="text-[9px] text-stone-600 text-center mt-0.5">{g.range}</div>
-                  </div>
-                ))}
-              </div>
-              <span title={water.range} className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${water.badge}`}>{water.label}</span>
-              <p className="text-[11px] text-stone-600 leading-snug mt-1.5">{water.message}</p>
-            </>
-          ) : (
-            <span title="Check the ultrasonic sensor's wires and point it straight down at the water" className={NO_READING_BADGE}>
-              {liveSensors ? "No reading · check sensor" : "No reading"}
-            </span>
-          )}
-        </div>
+        <KpiCard
+          icon={Droplets}
+          label="pH"
+          value={telemetry.pH}
+          status={phStatus ? { label: phStatus.label, tip: phStatus.tip, badge: badgeClass(phStatus.tone) } : noSignal(telemetry.phVoltage, "D35")}
+          scale={PH_SCALE}
+          target="5.5–6.5"
+        />
+        <KpiCard
+          icon={Thermometer}
+          label="Temperature"
+          value={telemetry.temp}
+          unit="°C"
+          status={tempStatus && telemetry.temp !== null ? { label: tempStatus.label, tip: tempStatus.tip, badge: tempGrade(telemetry.temp).badge } : noSignal(null, "D4")}
+          scale={TEMP_SCALE}
+          target="18–22 °C"
+        />
+        <KpiCard
+          icon={Zap}
+          label="EC / TDS"
+          value={telemetry.ec}
+          unit="mS/cm"
+          status={ec ? { label: ec.label, tip: ec.message, badge: ec.badge } : noSignal(telemetry.ecVoltage, "D32")}
+          scale={EC_SCALE}
+          target="1.2–2.4"
+          detail={telemetry.ec === null ? undefined : `≈ ${ecToPpm(telemetry.ec)} ppm`}
+        />
+        <KpiCard
+          icon={Waves}
+          label="Water Level"
+          value={telemetry.waterDistance}
+          unit="cm"
+          status={water ? { label: water.label, tip: water.message, badge: water.badge } : noSignal(null, "D18")}
+          scale={WATER_SCALE}
+          marker={telemetry.waterDistance !== null && telemetry.waterDistance <= MAX_TANK_CM ? telemetry.waterDistance : null}
+          target="5–8 cm to water"
+        />
       </div>
       </div>
 
