@@ -316,7 +316,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-700 text-xs">{saveError}</div>
       )}
 
-      {systemId && <LettuceCheck live={live} getFrame={getFrame} />}
+      {systemId && <LettuceCheck systemId={systemId} live={live} getFrame={getFrame} />}
 
       {/* Live plant analysis + this account's history */}
       {systemId && <PlantInsights live={live} getFrame={getFrame} readings={readings} />}

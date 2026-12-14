@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, HelpCircle, Loader2, ScanSearch, TriangleAlert, Upload } from "lucide-react";
+import { analyzeLeaves } from "./lib/leaf-analysis";
 import { verdictFor, type LettuceBox, type LettuceVerdict } from "./lib/lettuce";
 import { toJpeg } from "./lib/to-jpeg";
 
@@ -26,17 +27,46 @@ const VERDICT: Record<LettuceVerdict, { title: string; advice: string; icon: typ
   },
 };
 
-/** Checks one picture with the trained lettuce model. Runs only when asked, because the picture leaves the site. */
-export default function LettuceCheck({ live, getFrame }: { live: boolean; getFrame: () => HTMLImageElement | null }) {
+const AUTO_EVERY_MIN = 5; // each check sends a picture to Roboflow and may use credits
+const LOOK_EVERY_MS = 10_000;
+const MIN_LEAF_PCT = 8; // green + yellow share of the picture; nothing is sent below this
+const AUTO_KEY = "hydra-auto-lettuce";
+
+type Result = { image: string; boxes: LettuceBox[]; at: number };
+
+// Kept while the farmer moves between pages, so coming back here does not send another picture
+const last: { systemId: string; sentAt: number; result: Result | null } = { systemId: "", sentAt: 0, result: null };
+
+/** Free check in the browser: is there enough leaf in view to be worth sending? */
+function leafInView(img: HTMLImageElement) {
+  const r = analyzeLeaves(img, img.naturalWidth, img.naturalHeight);
+  return (r.coverage * (r.greenPct + r.yellowPct)) / 100 >= MIN_LEAF_PCT;
+}
+
+function savedAuto() {
+  try {
+    return localStorage.getItem(AUTO_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+/** Checks the camera picture with the trained lettuce model: every few minutes while live, or when asked. */
+export default function LettuceCheck({ systemId, live, getFrame }: { systemId: string; live: boolean; getFrame: () => HTMLImageElement | null }) {
+  const [auto, setAuto] = useState(savedAuto);
+  const [noLeaf, setNoLeaf] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
+  const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ image: string; boxes: LettuceBox[] } | null>(null);
+  const [result, setResult] = useState<Result | null>(() => (last.systemId === systemId ? last.result : null));
 
-  async function check(img: HTMLImageElement | null) {
-    if (busy || !img?.naturalWidth) return;
+  const check = useCallback(async (img: HTMLImageElement | null) => {
+    if (busyRef.current || !img?.naturalWidth) return;
+    busyRef.current = true;
+    Object.assign(last, { systemId, sentAt: Date.now(), result: null });
     setBusy(true);
     setError("");
-    setResult(null);
     try {
       const image = toJpeg(img, 960);
       const res = await fetch("/api/lettuce-check", {
@@ -45,14 +75,64 @@ export default function LettuceCheck({ live, getFrame }: { live: boolean; getFra
         body: JSON.stringify({ image }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) setError(data.error || "The lettuce check didn't work. Please try again.");
-      else setResult({ image, boxes: data.boxes });
-    } catch {
-      setError("No connection. Please try again.");
+      if (res.status === 401) setSignedOut(true);
+      if (!res.ok) throw new Error(data.error || "The lettuce check didn't work. Please try again.");
+      const next: Result = { image, boxes: data.boxes, at: Date.now() };
+      last.result = next;
+      setResult(next);
+      setSignedOut(false);
+    } catch (err) {
+      setResult(null); // never leave an old answer next to an error
+      setError(err instanceof Error && err.name === "Error" ? err.message : "No connection. Please try again.");
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
+  }, [systemId]);
+
+  // Automatic check while the camera is live and this page is open
+  useEffect(() => {
+    if (!live || !auto || signedOut) return;
+    function look() {
+      if (document.visibilityState !== "visible" || busyRef.current) return;
+      if (last.systemId === systemId && Date.now() - last.sentAt < AUTO_EVERY_MIN * 60_000) return;
+      const img = getFrame();
+      if (!img?.naturalWidth) return;
+      try {
+        const leaf = leafInView(img);
+        setNoLeaf(!leaf);
+        if (leaf) check(img);
+      } catch {
+        // frame not readable yet
+      }
+    }
+    const first = setTimeout(look, 2000);
+    const timer = setInterval(look, LOOK_EVERY_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [live, auto, signedOut, systemId, getFrame, check]);
+
+  function toggleAuto(on: boolean) {
+    setAuto(on);
+    setNoLeaf(false);
+    try {
+      localStorage.setItem(AUTO_KEY, on ? "on" : "off");
+    } catch {
+      // storage unavailable: the choice lasts until reload
+    }
   }
+
+  const autoNote = !auto
+    ? "Automatic check is off."
+    : !live
+      ? "Starts when the camera is live."
+      : signedOut
+        ? "Automatic check is paused until you sign in again."
+        : noLeaf
+          ? "Waiting for lettuce in view. Nothing is being sent."
+          : `Checks every ${AUTO_EVERY_MIN} minutes while this page is open.`;
 
   async function onUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -80,7 +160,11 @@ export default function LettuceCheck({ live, getFrame }: { live: boolean; getFra
           <ScanSearch className="w-4 h-4 text-[#4f7f25]" />
           <h3 className="text-xs font-bold text-[#1f3324] tracking-wide uppercase">AI Lettuce Check</h3>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="mr-1 inline-flex items-center gap-2 py-2 text-xs font-semibold text-[#1f3324] cursor-pointer">
+            <input type="checkbox" checked={auto} onChange={(e) => toggleAuto(e.target.checked)} className="w-4 h-4 accent-[#4f7f25]" />
+            Automatic
+          </label>
           <button
             type="button"
             onClick={() => check(getFrame())}
@@ -88,7 +172,7 @@ export default function LettuceCheck({ live, getFrame }: { live: boolean; getFra
             className="inline-flex items-center gap-1.5 rounded-lg bg-[#1f3324] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2c4a33] disabled:opacity-50 transition"
           >
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ScanSearch className="w-3.5 h-3.5" />}
-            {busy ? "Checking..." : "Check camera"}
+            {busy ? "Checking..." : "Check now"}
           </button>
           <label
             className={`inline-flex items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-2 text-xs font-semibold text-[#1f3324] focus-within:ring-2 focus-within:ring-[#7cb342] transition ${busy ? "opacity-50" : "cursor-pointer hover:bg-stone-50"}`}
@@ -98,6 +182,11 @@ export default function LettuceCheck({ live, getFrame }: { live: boolean; getFra
           </label>
         </div>
       </div>
+
+      <p className="text-xs text-stone-700">
+        {autoNote}
+        {result && ` Last checked ${new Date(result.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`}
+      </p>
 
       <div aria-live="polite">
         {error && <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">{error}</p>}
@@ -135,7 +224,7 @@ export default function LettuceCheck({ live, getFrame }: { live: boolean; getFra
       </div>
 
       <p className="text-[11px] text-stone-600 leading-relaxed">
-        Checks one picture using a model trained on lettuce photos. The picture is sent to Roboflow, an outside AI service, so keep people out of view.
+        Uses a model trained on lettuce photos. Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
       </p>
     </section>
   );
