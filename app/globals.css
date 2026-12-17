@@ -1,5 +1,17 @@
 @import "tailwindcss";
 
+/* Wide-screen layouts stay off when a phone is in "Desktop site" mode (data-phone-zoom is set in app/layout.tsx).
+   :where() keeps the specificity the same as the built-in breakpoints. */
+@custom-variant sm { @media (width >= 40rem) { :where(:root:not([data-phone-zoom])) & { @slot; } } }
+@custom-variant md { @media (width >= 48rem) { :where(:root:not([data-phone-zoom])) & { @slot; } } }
+@custom-variant lg { @media (width >= 64rem) { :where(:root:not([data-phone-zoom])) & { @slot; } } }
+@custom-variant xl { @media (width >= 80rem) { :where(:root:not([data-phone-zoom])) & { @slot; } } }
+@custom-variant 2xl { @media (width >= 96rem) { :where(:root:not([data-phone-zoom])) & { @slot; } } }
+/* Zoom also enlarges screen-height units, so divide them back to one screen */
+[data-phone-zoom] .min-h-screen { min-height: calc(100vh / var(--phone-zoom)); }
+[data-phone-zoom] .min-h-dvh { min-height: calc(100dvh / var(--phone-zoom)); }
+[data-phone-zoom] .h-dvh { height: calc(100dvh / var(--phone-zoom)); }
+
 :root {
   --background: #f6f4ec;
   --foreground: #1f3324;

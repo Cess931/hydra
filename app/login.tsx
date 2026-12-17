@@ -399,7 +399,7 @@ export default function App({
   return (
     <div className="min-h-screen bg-[#f6f4ec] text-slate-800 flex justify-center selection:bg-[#b5cf8a] selection:text-black font-sans">
       {/* Mobile Shell Frame */}
-      <div className="w-full max-w-md lg:max-w-none bg-linear-to-b from-[#f7f5ee] via-[#f3f1e7] to-[#efede2] flex flex-col lg:flex-row min-h-screen relative shadow-2xl border-x lg:border-x-0 border-[#a3c585]/15 pb-20 lg:pb-0">
+      <div className="w-full max-w-md md:max-w-3xl lg:max-w-none bg-linear-to-b from-[#f7f5ee] via-[#f3f1e7] to-[#efede2] flex flex-col lg:flex-row min-h-screen relative shadow-2xl border-x lg:border-x-0 border-[#a3c585]/15 pb-20 lg:pb-0">
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
         
         {/* Status Bar Header */}
@@ -483,7 +483,7 @@ export default function App({
         </div>
 
         {/* Bottom Navigation Bar (left sidebar on desktop) */}
-        <nav className="fixed bottom-0 max-w-md w-full bg-[#1f3324] backdrop-blur-xl border-t border-[#2c4a33] px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:bg-[#1f3324]">
+        <nav className="fixed bottom-0 max-w-md md:max-w-3xl w-full bg-[#1f3324] backdrop-blur-xl border-t border-[#2c4a33] px-3 py-2 flex justify-around items-center z-50 lg:order-1 lg:sticky lg:top-0 lg:h-screen lg:w-68 lg:max-w-none lg:shrink-0 lg:flex-col lg:justify-start lg:items-stretch lg:gap-1 lg:px-4 lg:py-5 lg:border-t-0 lg:bg-[#1f3324]">
           <div className="hidden lg:block px-3 pt-2 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c9d6b5]/60">
             Menu
           </div>
