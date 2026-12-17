@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, HelpCircle, Loader2, ScanSearch, TriangleAlert, Upload } from "lucide-react";
+import { CheckCircle2, HelpCircle, Leaf, Loader2, ScanSearch, TriangleAlert, Upload } from "lucide-react";
 import { analyzeLeaves } from "./lib/leaf-analysis";
-import { verdictFor, type LettuceBox, type LettuceVerdict } from "./lib/lettuce";
+import { PLANT_MIN_CONFIDENCE, verdictFor, type LettuceBox, type LettuceVerdict, type PlantType } from "./lib/lettuce";
 import { toJpeg } from "./lib/to-jpeg";
 
 const VERDICT: Record<LettuceVerdict, { title: string; advice: string; icon: typeof CheckCircle2; cls: string }> = {
@@ -32,7 +32,9 @@ const LOOK_EVERY_MS = 10_000;
 const MIN_LEAF_PCT = 8; // green + yellow share of the picture; nothing is sent below this
 const AUTO_KEY = "hydra-auto-lettuce";
 
-type Result = { image: string; boxes: LettuceBox[]; at: number };
+type Result = { image: string; boxes: LettuceBox[]; plant: PlantType | null; at: number };
+
+const PLANT_LABEL = { lettuce: "Lettuce", basil: "Basil" } as const;
 
 // Kept while the farmer moves between pages, so coming back here does not send another picture
 const last: { systemId: string; sentAt: number; result: Result | null } = { systemId: "", sentAt: 0, result: null };
@@ -77,7 +79,7 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) setSignedOut(true);
       if (!res.ok) throw new Error(data.error || "The lettuce check didn't work. Please try again.");
-      const next: Result = { image, boxes: data.boxes, at: Date.now() };
+      const next: Result = { image, boxes: data.boxes, plant: data.plant ?? null, at: Date.now() };
       last.result = next;
       setResult(next);
       setSignedOut(false);
@@ -152,13 +154,14 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
   }
 
   const verdict = result && VERDICT[verdictFor(result.boxes)];
+  const plant = result?.plant && result.plant.confidence >= PLANT_MIN_CONFIDENCE ? result.plant : null;
 
   return (
     <section className="p-4 rounded-2xl bg-white border border-[#a3c585]/20 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ScanSearch className="w-4 h-4 text-[#4f7f25]" />
-          <h3 className="text-xs font-bold text-[#1f3324] tracking-wide uppercase">AI Lettuce Check</h3>
+          <h3 className="text-xs font-bold text-[#1f3324] tracking-wide uppercase">AI Plant Check</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <label className="mr-1 inline-flex items-center gap-2 py-2 text-xs font-semibold text-[#1f3324] cursor-pointer">
@@ -207,6 +210,19 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
                 </div>
               ))}
             </div>
+            <div className="space-y-2">
+            <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-[#1f3324]">
+              <Leaf className="w-4 h-4 shrink-0 text-[#4f7f25]" />
+              <span>
+                Plant type: <b>{plant ? PLANT_LABEL[plant.name] : "Not sure"}</b>
+                {plant && <span className="text-stone-600"> · {plant.confidence}% sure</span>}
+              </span>
+            </div>
+            {plant?.name === "basil" && (
+              <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                This looks like basil. The health check below was trained on lettuce, so it may not be right for basil.
+              </p>
+            )}
             <div className={`flex gap-3 rounded-xl border p-3 ${verdict.cls}`}>
               <verdict.icon className="w-5 h-5 shrink-0 mt-0.5" />
               <div>
@@ -219,12 +235,13 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
                 <p className="text-xs mt-1 leading-relaxed">{verdict.advice}</p>
               </div>
             </div>
+            </div>
           </div>
         )}
       </div>
 
       <p className="text-[11px] text-stone-600 leading-relaxed">
-        Uses a model trained on lettuce photos. Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
+        Health: a model trained on lettuce photos. Plant type: a model that knows lettuce and basil (plant-classification by workspacek on Roboflow Universe, CC BY 4.0). Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
       </p>
     </section>
   );
