@@ -1,17 +1,20 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { currentFarmer } from "../../lib/farmer-session";
-import { PLANT_NAMES, type LettuceBox, type PlantType } from "../../lib/lettuce";
+import { PLANT_NAMES, type HealthGuess, type LettuceBox, type PlantType } from "../../lib/lettuce";
 import { hourlyLimit } from "../../lib/rate-limit";
 
 // Healthy / unhealthy lettuce detection with the Roboflow model "lettuce-spagy/2"
 // (dataset: universe.roboflow.com/lettuce-cf8vd/lettuce-spagy, MIT licence).
+// Healthy / unhealthy for the whole picture with the farm's own model "hydrosense-lettuce/1"
+// (trained on the photos in the farm's Roboflow workspace).
 // Plant type (lettuce or basil) with "plant-classification-wmonx/1"
 // (dataset: universe.roboflow.com/workspacek/plant-classification-wmonx, CC BY 4.0).
 // Needs ROBOFLOW_API_KEY on the server.
 export const maxDuration = 30;
 
 const MODEL_URL = "https://serverless.roboflow.com/lettuce-spagy/2";
+const HEALTH_MODEL_URL = "https://serverless.roboflow.com/hydrosense-lettuce/1";
 const PLANT_MODEL_URL = "https://serverless.roboflow.com/plant-classification-wmonx/1";
 const MIN_CONFIDENCE = 0.4;
 const PREFIX = "data:image/jpeg;base64,";
@@ -25,6 +28,7 @@ const ModelReply = z.object({
   ),
 });
 
+const HealthReply = z.object({ top: z.string(), confidence: z.number() });
 const PlantReply = z.object({ predictions: z.record(z.string(), z.object({ confidence: z.number() })) });
 
 const overLimit = hourlyLimit(60);
@@ -50,11 +54,14 @@ export async function POST(request: Request) {
     if (!res.ok) throw new Error(`Roboflow answered ${res.status}`);
     return res.json();
   };
-  // Both models look at the same picture at once; a missing plant type does not spoil the health check
-  const plantPromise = ask(PLANT_MODEL_URL).then(plantType, (err) => {
-    console.error("lettuce-check plant type:", err instanceof Error ? err.message : err);
-    return null;
-  });
+  // All models look at the same picture at once; if an extra one fails, the box model's answer still shows
+  const optional = <T,>(name: string, url: string, read: (reply: unknown) => T | null) =>
+    ask(url).then(read, (err) => {
+      console.error(`lettuce-check ${name}:`, err instanceof Error ? err.message : err);
+      return null;
+    });
+  const plantPromise = optional("plant type", PLANT_MODEL_URL, plantType);
+  const healthPromise = optional("farm model", HEALTH_MODEL_URL, healthGuess);
 
   try {
     const { image, predictions } = ModelReply.parse(await ask(MODEL_URL));
@@ -68,7 +75,8 @@ export async function POST(request: Request) {
         width: (p.width / image.width) * 100,
         height: (p.height / image.height) * 100,
       }));
-    return NextResponse.json({ boxes, plant: await plantPromise });
+    const [plant, health] = await Promise.all([plantPromise, healthPromise]);
+    return NextResponse.json({ boxes, plant, health });
   } catch (err) {
     console.error("lettuce-check:", err instanceof Error ? err.message : err);
     return fail("The lettuce check didn't answer. Please try again.", 502);
@@ -85,4 +93,10 @@ function plantType(reply: unknown): PlantType | null {
     if (!best || confidence > best.confidence) best = { name, confidence };
   }
   return best;
+}
+
+function healthGuess(reply: unknown): HealthGuess | null {
+  const parsed = HealthReply.safeParse(reply);
+  if (!parsed.success || !["healthy", "unhealthy"].includes(parsed.data.top)) return null;
+  return { healthy: parsed.data.top === "healthy", confidence: Math.round(parsed.data.confidence * 100) };
 }

@@ -5,10 +5,23 @@ export type LettuceBox = { healthy: boolean; confidence: number; left: number; t
 
 export type LettuceVerdict = "healthy" | "unhealthy" | "unsure";
 
-/** The model often misses healthy lettuce, so finding nothing means "unsure", never "healthy" */
-export function verdictFor(boxes: LettuceBox[]): LettuceVerdict {
-  if (!boxes.length) return "unsure";
-  return boxes.some((b) => !b.healthy) ? "unhealthy" : "healthy";
+/** Whole-picture answer from the farm's own model "hydrosense-lettuce/1" (trained on 832 photos) */
+export type HealthGuess = { healthy: boolean; confidence: number };
+/** The farm model is sure of healthy plants at this level; below it, it does not decide alone */
+export const HEALTH_MIN_CONFIDENCE = 90;
+
+/**
+ * Two models, each strong where the other is weak:
+ * - the box model (lettuce-spagy/2) catches wilted lettuce well but often finds nothing on healthy lettuce
+ * - the farm model recognises healthy lettuce well but missed some wilted plants in testing
+ * So "unhealthy" from either one wins, and "healthy" needs a sure farm model or a healthy box.
+ */
+export function verdictFor(boxes: LettuceBox[], health: HealthGuess | null = null): LettuceVerdict {
+  if (boxes.some((b) => !b.healthy)) return "unhealthy";
+  if (health && !health.healthy && health.confidence >= 60) return "unhealthy";
+  if (boxes.length) return "healthy";
+  if (health?.healthy && health.confidence >= HEALTH_MIN_CONFIDENCE) return "healthy";
+  return "unsure";
 }
 
 /** Plant type from the Roboflow model "plant-classification-wmonx/1", which only knows these two */

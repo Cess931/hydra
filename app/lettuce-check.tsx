@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CheckCircle2, HelpCircle, Leaf, Loader2, ScanSearch, TriangleAlert, Upload } from "lucide-react";
 import { analyzeLeaves } from "./lib/leaf-analysis";
-import { PLANT_MIN_CONFIDENCE, verdictFor, type LettuceBox, type LettuceVerdict, type PlantType } from "./lib/lettuce";
+import { PLANT_MIN_CONFIDENCE, verdictFor, type HealthGuess, type LettuceBox, type LettuceVerdict, type PlantType } from "./lib/lettuce";
 import { toJpeg } from "./lib/to-jpeg";
 
 const VERDICT: Record<LettuceVerdict, { title: string; advice: string; icon: typeof CheckCircle2; cls: string }> = {
@@ -21,7 +21,7 @@ const VERDICT: Record<LettuceVerdict, { title: string; advice: string; icon: typ
   },
   unsure: {
     title: "Not sure",
-    advice: "No lettuce was clearly recognised. This does not mean it is healthy or sick. Fill the picture with one plant, in good light, and try again.",
+    advice: "The AI could not tell clearly. This does not mean it is healthy or sick. Fill the picture with one plant, in good light, and try again.",
     icon: HelpCircle,
     cls: "border-stone-300 bg-stone-50 text-stone-800",
   },
@@ -32,7 +32,7 @@ const LOOK_EVERY_MS = 10_000;
 const MIN_LEAF_PCT = 8; // green + yellow share of the picture; nothing is sent below this
 const AUTO_KEY = "hydra-auto-lettuce";
 
-type Result = { image: string; boxes: LettuceBox[]; plant: PlantType | null; at: number };
+type Result = { image: string; boxes: LettuceBox[]; plant: PlantType | null; health: HealthGuess | null; at: number };
 
 const PLANT_LABEL = { lettuce: "Lettuce", basil: "Basil" } as const;
 
@@ -79,7 +79,7 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) setSignedOut(true);
       if (!res.ok) throw new Error(data.error || "The lettuce check didn't work. Please try again.");
-      const next: Result = { image, boxes: data.boxes, plant: data.plant ?? null, at: Date.now() };
+      const next: Result = { image, boxes: data.boxes, plant: data.plant ?? null, health: data.health ?? null, at: Date.now() };
       last.result = next;
       setResult(next);
       setSignedOut(false);
@@ -153,7 +153,7 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
     }
   }
 
-  const verdict = result && VERDICT[verdictFor(result.boxes)];
+  const verdict = result && VERDICT[verdictFor(result.boxes, result.health)];
   const plant = result?.plant && result.plant.confidence >= PLANT_MIN_CONFIDENCE ? result.plant : null;
 
   return (
@@ -233,6 +233,11 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
                   </p>
                 )}
                 <p className="text-xs mt-1 leading-relaxed">{verdict.advice}</p>
+                {result.health && (
+                  <p className="text-[11px] mt-1.5 opacity-80">
+                    Your trained model: {result.health.healthy ? "healthy" : "decaying"} · {result.health.confidence}% sure
+                  </p>
+                )}
               </div>
             </div>
             </div>
@@ -241,7 +246,7 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
       </div>
 
       <p className="text-[11px] text-stone-600 leading-relaxed">
-        Health: a model trained on lettuce photos. Plant type: a model that knows lettuce and basil (plant-classification by workspacek on Roboflow Universe, CC BY 4.0). Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
+        Health: two models, one trained on your farm&apos;s 832 lettuce photos. Plant type: a model that knows lettuce and basil (plant-classification by workspacek on Roboflow Universe, CC BY 4.0). Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
       </p>
     </section>
   );
