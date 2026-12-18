@@ -23,14 +23,19 @@
 #include "esp_http_server.h"
 #include "page.h"
 
+// Real Wi-Fi and camera key go in secrets.h next to this file (git-ignored, copy secrets.example.h)
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 // Backup network, tried when the first one is not in range (leave as-is to skip)
 const char* WIFI2_SSID     = "YOUR_WIFI2_NAME";
 const char* WIFI2_PASSWORD = "YOUR_WIFI2_PASSWORD";
+const char* CAMERA_KEY    = "PASTE_CAMERA_KEY_HERE";   // leave as-is to skip website upload
+#endif
 // true = only ever join WIFI_SSID (no backup, no setup page); keeps retrying until it appears
 const bool ONLY_FIRST_NETWORK = false;
-const char* CAMERA_KEY    = "PASTE_CAMERA_KEY_HERE";   // leave as-is to skip website upload
 
 const char* SYSTEM_ID = "HS-4FBDF4";                    // Bill's system
 const char* SERVER    = "https://hydra-five-blue.vercel.app/api/camera-frame";

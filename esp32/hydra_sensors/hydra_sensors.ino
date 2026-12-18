@@ -427,16 +427,53 @@ void handleSerial() {
   showCalibration();
 }
 
+// Why the last Wi-Fi attempt failed, in words (set by the disconnect event)
+volatile uint8_t wifiReason = 0;
+const char* wifiReasonText(uint8_t r) {
+  switch (r) {
+    case 0: return "no answer";
+    case 2: case 15: case 202: case 204: return "wrong password (or the hotspot uses WPA3 only)";
+    case 201: return "network not found: is the hotspot on and 2.4 GHz?";
+    case 200: return "signal lost";
+    default: return "other";
+  }
+}
+
 void connectWifi() {
   if (WiFi.status() == WL_CONNECTED) return;
+  static bool eventsSet = false;
+  if (!eventsSet) {
+    WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) { wifiReason = info.wifi_sta_disconnected.reason; },
+                 ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    eventsSet = true;
+  }
   Serial.printf("WiFi: connecting to %s", WIFI_SSID);
+  WiFi.disconnect(true);  // stop any half-finished attempt first, or begin() is ignored ("cannot set config")
+  delay(500);
   WiFi.mode(WIFI_STA);
+  wifiReason = 0;  // after the reset's own "leaving" event
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   for (int i = 0; i < 40 && WiFi.status() != WL_CONNECTED; i++) {
     delay(500);
     Serial.print(".");
   }
-  Serial.println(WiFi.status() == WL_CONNECTED ? " ok " + WiFi.localIP().toString() : " failed");
+  if (WiFi.status() == WL_CONNECTED) Serial.println(" ok " + WiFi.localIP().toString());
+  else {
+    Serial.printf(" failed: %s (reason %u)\n", wifiReasonText(wifiReason), wifiReason);
+    // Can it even see the network? Prints signal strength and security for the matching name
+    WiFi.disconnect(true);
+    delay(200);
+    int n = WiFi.scanNetworks();
+    bool seen = false;
+    for (int i = 0; i < n; i++) {
+      if (WiFi.SSID(i) != WIFI_SSID) continue;
+      seen = true;
+      Serial.printf("WiFi: found it, signal %d dBm, channel %d, security %d (3=WPA2, 6=WPA3, 7=WPA2/WPA3)\n",
+                    WiFi.RSSI(i), WiFi.channel(i), (int)WiFi.encryptionType(i));
+    }
+    if (!seen) Serial.printf("WiFi: not visible (%d networks seen). Open Settings > Personal Hotspot on the iPhone.\n", n);
+    WiFi.scanDelete();
+  }
 }
 
 // Uploads run in the background on core 0 so a slow request never delays the next measurement.
