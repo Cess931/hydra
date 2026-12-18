@@ -2,13 +2,16 @@ import { NextResponse, after } from "next/server";
 import { checkPlantRisk } from "../../lib/auto-alerts";
 import { findBySystemId } from "../../lib/farmers";
 import { SYSTEM_ID_RE, addPlantSnapshot, readPlantData, type PlantAnalysis } from "../../lib/plant-data";
+import { liveSystemFor } from "../../lib/shared-kit";
 
 const IMG_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const MAX_IMG = 400_000; // ~300 KB per image
 
+// Scans are of the shared kit's camera, so every account reads and saves them under the kit (lib/shared-kit.ts).
+// The signed-in account must exist; the kit's owner gets the drying-leaves emails.
 async function farmerFor(systemId: string | null) {
-  if (!systemId || !SYSTEM_ID_RE.test(systemId)) return null;
-  return findBySystemId(systemId);
+  if (!systemId || !SYSTEM_ID_RE.test(systemId) || !(await findBySystemId(systemId))) return null;
+  return findBySystemId(liveSystemFor(systemId));
 }
 
 // This farmer's saved plant data
