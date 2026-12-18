@@ -1,7 +1,7 @@
 "use client";
 
 // Admin Farm View: the farmer's dashboard as the farmer sees it, opened by the admin without a QR badge.
-// Every tab has a "Notify farmer" button for a manual email/SMS. /admin/farm?systemId=HS-XXXXXX
+// Every tab except Reports has a "Notify farmer" button for a manual email/SMS. /admin/farm?systemId=HS-XXXXXX
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";

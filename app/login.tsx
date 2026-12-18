@@ -456,7 +456,7 @@ export default function App({
 
         {/* Content Views */}
         <main className="flex-1 px-4 py-3 lg:px-10 lg:py-8 w-full lg:max-w-6xl lg:mx-auto overflow-y-auto">
-          {adminView && (
+          {adminView && activeTab !== "reports" && (
             <AdminTabBar tab={activeTab} user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} />
           )}
           {activeTab === "home" && (
@@ -1594,8 +1594,6 @@ function AdminTabBar({
           ? { title: `${warnings.length} alert${warnings.length > 1 ? "s" : ""} need attention`, desc: `Hi ${first}, ${warnings.map((a) => `${a.title}: ${a.desc}`).join(" ")}`, type: "warning" }
           : { title: "All clear", desc: `Hi ${first}, there are no active alerts on your farm. ${text}`, type: "info" };
       }
-      case "reports":
-        return { title: "Your farm report", desc: `Hi ${first}, here is a quick report on your farm. ${text}${leaf ? ` Latest plant check: ${LEVELS[leaf.level].label}.` : ""}`, type: "info" };
       default:
         return issues.length || leafBad
           ? { title: "Your farm needs attention", desc: `Hi ${first}, ${issues.join(" ")}${leafBad ? ` Plant check: ${LEVELS[leaf.level].label}.` : ""} ${text}`.trim(), type: "warning" }
