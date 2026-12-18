@@ -11,8 +11,10 @@ export async function GET() {
   }
 }
 
-export async function DELETE() {
+// DELETE = clear the whole log; DELETE ?status=failed = only the failed entries
+export async function DELETE(request: Request) {
   if (!(await isAdmin())) return NextResponse.json({ error: "Not signed in as admin." }, { status: 401 });
-  await clearEmailLog();
+  const status = new URL(request.url).searchParams.get("status");
+  await clearEmailLog(status === "failed" ? "failed" : undefined);
   return NextResponse.json({ ok: true });
 }

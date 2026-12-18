@@ -210,26 +210,36 @@ void startServers() {
 }
 
 // ---------------------------------------------------------------- website upload
+// One photo every UPLOAD_EVERY_MS, counted from the start of the last one (not after it, which added the
+// upload time on top). The secure connection stays open between photos: a new TLS handshake per photo
+// took 1-2 s by itself.
 void uploadTask(void*) {
   String url = String(SERVER) + "?systemId=" + SYSTEM_ID + "&key=" + CAMERA_KEY;
+  WiFiClientSecure client;
+  client.setInsecure();  // simple setup: skip certificate check
+  HTTPClient http;
+  http.setReuse(true);
+  http.setTimeout(8000);
+  TickType_t next = xTaskGetTickCount();
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(UPLOAD_EVERY_MS));
-    if (WiFi.status() != WL_CONNECTED) continue;
+    vTaskDelayUntil(&next, pdMS_TO_TICKS(UPLOAD_EVERY_MS));
+    if (WiFi.status() != WL_CONNECTED) { next = xTaskGetTickCount(); continue; }
     camera_fb_t* fb = esp_camera_fb_get();
     if (!fb) continue;
-    WiFiClientSecure client;
-    client.setInsecure();  // simple setup: skip certificate check
-    HTTPClient http;
-    http.setTimeout(8000);
     if (http.begin(client, url)) {
       http.addHeader("Content-Type", "image/jpeg");
       int code = http.POST(fb->buf, fb->len);
       lastUploadCode = code;
       if (code == 200) lastUploadOk = millis();
-      else Serial.printf("Website upload failed: %d\n", code);
+      else {
+        Serial.printf("Website upload failed: %d\n", code);
+        client.stop();  // start a fresh connection next time
+      }
       http.end();
     }
     esp_camera_fb_return(fb);
+    // A slow upload made us late: don't fire a burst to catch up, just carry on from now
+    if ((int32_t)(xTaskGetTickCount() - next) > (int32_t)pdMS_TO_TICKS(UPLOAD_EVERY_MS)) next = xTaskGetTickCount();
   }
 }
 

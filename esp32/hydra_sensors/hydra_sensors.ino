@@ -11,9 +11,10 @@
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump, pumpNote } to the HydroSense site every 1 s.
 //
 // Automatic refill: every time the water is 11 cm or more below the sensor ("Very low" on the dashboard) for 3 s,
-// the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm). Safety: it stops if the level
-// reading is lost, never runs longer than 2 min at a time (then rests 1 min), and after 3 too-long runs in a row
-// (no water reaching the tank: empty supply or blocked hose) stays off until 'pump auto'.
+// the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm), however long that takes while the
+// water keeps rising. Safety: it stops if the level reading is lost for 15 s, if the water doesn't rise 1 cm in
+// 90 s (empty supply or blocked hose; then rests 1 min), or after 15 min. After 3 failed refills in a row it
+// stays off until 'pump auto' or a restart.
 //
 // Calibration is stored in the ESP32 flash (survives power loss).
 // Calibrate from Serial Monitor (115200, "Newline"):
@@ -64,9 +65,11 @@ const float DEFAULT_REFILL_START_CM = 11.0f; // "Very low" starts here: the pump
 const float DEFAULT_REFILL_STOP_CM  = 6.0f;  // inside "Good", with a margin before "Too full"
 const float MAX_SENSIBLE_CM = 50.0f;         // farther = the sensor sees a wall or the floor, not the water: never pump on it
 const unsigned long PUMP_START_CONFIRM_MS = 3000;          // low for 3 s in a row first, so one splash doesn't start it
-const unsigned long PUMP_MAX_RUN_MS       = 120000;        // longest single refill: longer = empty supply, blocked hose or dead pump
-const unsigned long PUMP_PAUSE_MS         = 60000;         // after a too-long run only: 1 min off so a dry pump can cool
-const unsigned long PUMP_NO_LEVEL_STOP_MS = 5000;          // stop if the level reading is lost this long while pumping
+const unsigned long PUMP_NO_RISE_MS       = 90000;         // water not rising 1 cm in 90 s = empty supply, blocked hose or dead pump
+const float         PUMP_RISE_CM          = 1.0f;
+const unsigned long PUMP_MAX_RUN_MS       = 15UL * 60000;  // absolute limit for one refill, even if it is still rising slowly
+const unsigned long PUMP_PAUSE_MS         = 60000;         // after a failed refill only: 1 min off so a dry pump can cool
+const unsigned long PUMP_NO_LEVEL_STOP_MS = 15000;         // stop if the level reading is lost this long while pumping (splashes skip a few)
 const int PUMP_MAX_TIMEOUTS = 3;                           // this many too-long runs in a row: stay off until 'pump auto'
 
 // Defaults for PH-4502C powered from 3V3 (about 1.43 V in neutral water)
@@ -209,7 +212,7 @@ void loadCalibration() {
   tankFull   = prefs.getFloat("tfull", 0);
   refillStart = prefs.getFloat("rstart", DEFAULT_REFILL_START_CM);
   refillStop  = prefs.getFloat("rstop", DEFAULT_REFILL_STOP_CM);
-  pumpAuto    = prefs.getBool("pauto", true);
+  pumpAuto    = prefs.getBool("pauto2", true);
 }
 
 // ---------- Automatic refill pump (XY-MOS on D26) ----------
@@ -219,7 +222,9 @@ unsigned long lowSince = 0;      // when the water was first seen low (0 = not l
 unsigned long noLevelSince = 0;  // when the level reading was lost while pumping
 unsigned long pausedUntil = 0;   // after a too-long run (0 = not paused)
 unsigned long testUntil = 0;     // 'pump test' end time (0 = no test)
-int timeouts = 0;                // too-long runs in a row
+int timeouts = 0;                // failed refills in a row
+float bestDist = 0;              // lowest distance (= most water) reached in this refill
+unsigned long lastRise = 0;      // when the water last rose by PUMP_RISE_CM
 const char* pumpNote = "starting";
 
 void setPump(bool on, const char* why) {
@@ -257,17 +262,19 @@ void updatePump(float dist, unsigned long now) {
       pumpNote = "refilled";
       return;
     }
-    if (now - pumpChanged >= PUMP_MAX_RUN_MS) {
-      setPump(false, "ran 2 min without reaching the optimal level");
+    // Keep filling while the water keeps rising; give up only when it stops rising (or after 15 min)
+    if (dist <= bestDist - PUMP_RISE_CM) { bestDist = dist; lastRise = now; }
+    bool stuck = now - lastRise >= PUMP_NO_RISE_MS;
+    if (stuck || now - pumpChanged >= PUMP_MAX_RUN_MS) {
+      setPump(false, stuck ? "water stopped rising (empty supply or blocked hose?)" : "ran 15 min without reaching the optimal level");
       if (++timeouts >= PUMP_MAX_TIMEOUTS) {
-        pumpAuto = false;
-        prefs.putBool("pauto", false);
+        pumpAuto = false;  // not saved: a restart clears the lock
         pumpNote = "LOCKED: check the supply, hose and pump, then send 'pump auto'";
-        Serial.println("Pump locked after 3 too-long runs. Check the water supply, hose and pump, then send 'pump auto'");
+        Serial.println("Pump locked after 3 failed refills. Check the water supply, hose and pump, then send 'pump auto'");
       } else {
         pausedUntil = now + PUMP_PAUSE_MS;
         if (!pausedUntil) pausedUntil = 1;
-        pumpNote = "paused 1 min after a too-long run";
+        pumpNote = "paused 1 min: water was not rising";
       }
     }
     return;
@@ -286,6 +293,8 @@ void updatePump(float dist, unsigned long now) {
   if (!lowSince) lowSince = now;
   if (now - lowSince < PUMP_START_CONFIRM_MS) { pumpNote = "low, confirming"; return; }
   lowSince = 0;
+  bestDist = dist;
+  lastRise = now;
   setPump(true, "water level low");
   pumpNote = "refilling";
 }
@@ -345,7 +354,7 @@ void handleSerial() {
     pumpAuto = true;
     timeouts = 0;
     pausedUntil = 0;
-    prefs.putBool("pauto", true);
+    prefs.putBool("pauto2", true);
     pumpNote = "level ok";
     showCalibration();
     return;
@@ -353,7 +362,7 @@ void handleSerial() {
   if (cmd == "pump off") {
     pumpAuto = false;
     testUntil = 0;
-    prefs.putBool("pauto", false);
+    prefs.putBool("pauto2", false);
     setPump(false, "turned off from Serial");
     showCalibration();
     return;

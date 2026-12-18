@@ -80,13 +80,16 @@ export async function logEmail(entry: Omit<EmailLogEntry, "id" | "sentAt">) {
   }
 }
 
-export async function clearEmailLog() {
+/** Deletes the whole log, or only the entries with one status (e.g. "failed") */
+export async function clearEmailLog(status?: EmailLogEntry["status"]) {
   const sb = db();
   if (sb) {
-    const { error } = await sb.from("email_log").delete().not("id", "is", null);
+    const q = sb.from("email_log").delete();
+    const { error } = await (status ? q.eq("status", status) : q.not("id", "is", null));
     if (error) throw new Error(`Could not clear email log: ${error.message}`);
     return;
   }
+  const keep = status ? (await readEmailLog()).filter((e) => e.status !== status) : [];
   await fs.mkdir(path.dirname(FILE), { recursive: true });
-  await fs.writeFile(FILE, "[]");
+  await fs.writeFile(FILE, JSON.stringify(keep, null, 2));
 }

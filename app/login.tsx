@@ -324,6 +324,9 @@ export default function App({
   }, [currentUser, activeTab, analyticsSubTab, adminView]);
 
   const [chartData, setChartData] = useState<HistoricalDataPoint[]>([]);
+  // The newest reading, added to the end of the charts every second (the 24 h history itself reloads every 5 min)
+  const [livePoint, setLivePoint] = useState<HistoricalDataPoint | null>(null);
+  const chartLive = livePoint ? [...chartData, livePoint] : chartData;
   const [lastUpdated, setLastUpdated] = useState("No data yet"); // time of the last real reading
 
   // Sensor Trends chart: last 24 h of real readings (15-min averages). Refreshed every 5 min: at 1 reading/s each refresh reads ~86,400 rows
@@ -369,6 +372,7 @@ export default function App({
     const goOffline = () => {
       setLiveSensors(false);
       setTelemetry(NO_READINGS);
+      setLivePoint(null);
     };
     const pull = async () => {
       try {
@@ -392,6 +396,13 @@ export default function App({
           ecVoltage: latest.ec_voltage ?? null,
           pump: typeof latest.pump === "boolean" ? latest.pump : null,
           pumpNote: latest.pump_note ?? null,
+        });
+        setLivePoint({
+          time: "Now",
+          pH: latest.ph ?? NaN,
+          temp: latest.temp ?? NaN,
+          EC: latest.ec ?? NaN,
+          water: latest.water_distance ?? NaN,
         });
       } catch {
         // a short network problem keeps the last reading, but never for longer than a minute
@@ -503,7 +514,7 @@ export default function App({
           {activeTab === "analytics" && (
             <AnalyticsView
               telemetry={telemetry}
-              chartData={chartData}
+              chartData={chartLive}
               trendsLive={trendsLive}
               subTab={analyticsSubTab}
               setSubTab={setAnalyticsSubTab}
@@ -521,7 +532,7 @@ export default function App({
             <ReportsView
               user={currentUser}
               sensors={telemetry}
-              sensorHistory={chartData
+              sensorHistory={chartLive
                 .map((p) => ({
                   time: p.time,
                   pH: Number.isNaN(p.pH) ? null : p.pH,

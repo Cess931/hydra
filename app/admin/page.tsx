@@ -267,7 +267,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
   const refreshLog = useCallback(async () => {
     try {
       const d = await fetch("/api/admin/email-log").then((r) => r.json());
-      setLog(d.log ?? []);
+      if (Array.isArray(d.log)) setLog(d.log); // a failed request keeps the current list (it refreshes every second)
     } catch {
       // keep current list
     } finally {
@@ -284,7 +284,8 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
   }, []);
   useEffect(() => {
     const first = setTimeout(refreshLog, 0);
-    const timer = setInterval(refreshLog, 15000); // new emails show up automatically
+    // New emails show up live (only while this tab is on screen)
+    const timer = setInterval(() => document.visibilityState === "visible" && refreshLog(), 1000);
     return () => {
       clearTimeout(first);
       clearInterval(timer);
@@ -468,7 +469,7 @@ function Overview({ clients, log, go }: { clients: Client[]; log: LogEntry[]; go
         .then((d) => d.sensors && setSensors(d.sensors))
         .catch(() => {});
     pull();
-    const timer = setInterval(pull, 30_000);
+    const timer = setInterval(pull, 1000); // live, like the farmer dashboard
     return () => clearInterval(timer);
   }, []);
   const nameOf = (id: string) => clients.find((c) => c.systemId === id)?.name.split(" ")[0] ?? id;
@@ -1357,6 +1358,12 @@ function EmailLog({
     await onRefresh();
   }
 
+  async function clearFailed() {
+    if (!window.confirm(`Delete the ${failedCount} failed email${failedCount === 1 ? "" : "s"} from the log? Sent ones stay.`)) return;
+    await fetch("/api/admin/email-log?status=failed", { method: "DELETE" });
+    await onRefresh();
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-3 gap-4">
@@ -1469,9 +1476,16 @@ function EmailLog({
             <span>
               Showing {filtered.length} of {log.length}
             </span>
-            <button onClick={clearAll} className="font-semibold text-red-600 hover:underline">
-              Clear log
-            </button>
+            <div className="flex items-center gap-4">
+              {failedCount > 0 && (
+                <button onClick={clearFailed} className="font-semibold text-red-600 hover:underline">
+                  Clear failed ({failedCount})
+                </button>
+              )}
+              <button onClick={clearAll} className="font-semibold text-red-600 hover:underline">
+                Clear log
+              </button>
+            </div>
           </div>
         )}
       </div>
