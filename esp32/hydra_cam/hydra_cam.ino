@@ -92,7 +92,7 @@ bool startCamera() {
   // Sharpest picture tuning found for this camera
   sensor_t* s = esp_camera_sensor_get();
   s->set_whitebal(s, 1); s->set_awb_gain(s, 1);
-  s->set_exposure_ctrl(s, 1); s->set_aec2(s, 1);
+  s->set_exposure_ctrl(s, 1); s->set_aec2(s, 0);  // aec2 (night boost) off: it turns dim scenes into red speckles
   s->set_gain_ctrl(s, 1); s->set_gainceiling(s, (gainceiling_t)2);
   s->set_bpc(s, 1); s->set_wpc(s, 1); s->set_raw_gma(s, 1); s->set_lenc(s, 1); s->set_dcw(s, 1);
   s->set_contrast(s, 1); s->set_saturation(s, 1);
@@ -249,6 +249,8 @@ void setup() {
 
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);
+  // Less transmit power = smaller current spikes = less red static in the picture (the hotspot is nearby)
+  WiFi.setTxPower(WIFI_POWER_11dBm);
   WiFi.setHostname("hydrasense-cam");
 
   // 1) default network, 2) networks saved by the setup page, 3) setup page

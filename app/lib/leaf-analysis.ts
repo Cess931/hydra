@@ -12,6 +12,7 @@ export type LeafResult = {
   brownPct: number;
   coverage: number; // % of the image that is plant
   level: LeafLevel;
+  problem?: "dark" | "noise"; // picture can't be trusted: too dark, or camera static
   overlay: string; // jpeg data URL with dry areas highlighted
   analyzedAt: number;
 };
@@ -78,8 +79,13 @@ export function analyzeLeaves(source: CanvasImageSource, width: number, height: 
   let green = 0;
   let yellow = 0;
   let brown = 0;
+  let light = 0; // sum of brightness, to spot pictures taken in the dark
+  let dryNext = 0; // dry pixels whose right-hand neighbour is dry too
+  const cls = new Uint8Array(w * h);
   for (let i = 0; i < px.length; i += 4) {
+    light += Math.max(px[i], px[i + 1], px[i + 2]);
     const c = classify(px[i], px[i + 1], px[i + 2]);
+    cls[i / 4] = c;
     if (c === 1) {
       green++;
     } else if (c === 2) {
@@ -103,6 +109,12 @@ export function analyzeLeaves(source: CanvasImageSource, width: number, height: 
   }
   ctx.putImageData(img, 0, 0);
 
+  // Real dried leaves come in patches; camera static (dark or underpowered ESP32-CAM) is scattered dots
+  for (let i = 0; i < cls.length; i++) if (cls[i] >= 2 && (i + 1) % w && cls[i + 1] >= 2) dryNext++;
+  const dry = yellow + brown;
+  const brightness = light / (w * h) / 255;
+  const problem: LeafResult["problem"] = brightness < 0.15 ? "dark" : dry > 200 && dryNext / dry < 0.4 ? "noise" : undefined;
+
   const leaf = green + yellow + brown;
   const total = w * h;
   const pct = (n: number) => (leaf ? Math.round((n / leaf) * 1000) / 10 : 0);
@@ -117,7 +129,8 @@ export function analyzeLeaves(source: CanvasImageSource, width: number, height: 
     yellowPct: pct(yellow),
     brownPct: pct(brown),
     coverage,
-    level: levelFor(exactDryness, coverage),
+    level: problem ? "none" : levelFor(exactDryness, coverage),
+    problem,
     overlay: canvas.toDataURL("image/jpeg", 0.85),
     analyzedAt: Date.now(),
   };
@@ -149,8 +162,18 @@ export function diagnose(r: LeafResult): PlantNeed[] {
         id: "visibility",
         title: "Can't see the plant",
         severity: "low",
-        reason: `Only ${r.coverage}% of the picture looks like plant leaves.`,
-        action: "Point the camera at the leaves, closer, with good light.",
+        reason:
+          r.problem === "dark"
+            ? "The picture is too dark to judge the leaves."
+            : r.problem === "noise"
+              ? "The picture is mostly camera static (red speckles), not leaves."
+              : `Only ${r.coverage}% of the picture looks like plant leaves.`,
+        action:
+          r.problem === "dark"
+            ? "Turn on a light over the plants (or the camera's flash) and scan again."
+            : r.problem === "noise"
+              ? "Give the ESP32-CAM a solid 5V 2A supply and more light, then scan again."
+              : "Point the camera at the leaves, closer, with good light.",
       },
     ];
   }

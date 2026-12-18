@@ -156,7 +156,13 @@ export default function LeafHealth({
 
   const level = result?.level ?? "none";
   const style = LEVEL_STYLE[level];
-  const info = LEVELS[level];
+  const problem = result && "problem" in result ? result.problem : undefined;
+  const info =
+    problem === "dark"
+      ? { label: "Too dark to judge", advice: "Turn on a light over the plants (or the camera's flash) and scan again." }
+      : problem === "noise"
+        ? { label: "Camera static", advice: "The picture is red speckles, not leaves. Give the ESP32-CAM a solid 5V 2A supply and more light." }
+        : LEVELS[level];
   const healthy = level === "healthy";
 
   return (
