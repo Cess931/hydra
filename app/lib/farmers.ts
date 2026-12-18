@@ -170,6 +170,25 @@ async function updateFarmer(id: string, patch: Partial<Row>) {
   return data ? fromRow(data as Row) : null;
 }
 
+/** Change a farmer's details (the QR badge and System ID stay the same). null if not found. */
+export async function editFarmer(id: string, input: { name: string; email: string; phone: string; farm: string }) {
+  const sb = db();
+  if (sb) {
+    const { data: dup } = await sb.from("farmers").select("id").ilike("email", input.email).neq("id", id).limit(1);
+    if (dup?.length) throw new Error("Another farmer already uses this email.");
+    return updateFarmer(id, { name: input.name, email: input.email, phone: input.phone, farm: input.farm });
+  }
+  const farmers = await readAll();
+  const farmer = farmers.find((f) => f.id === id);
+  if (!farmer) return null;
+  if (farmers.some((f) => f.id !== id && f.email.toLowerCase() === input.email.toLowerCase())) {
+    throw new Error("Another farmer already uses this email.");
+  }
+  Object.assign(farmer, input);
+  await writeAll(farmers);
+  return farmer;
+}
+
 /** New QR code: the old one stops working */
 export async function regenerateQr(id: string) {
   if (db()) return updateFarmer(id, { qr_token: newToken() });

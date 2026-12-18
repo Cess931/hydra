@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { isAdmin } from "../../../lib/admin-auth";
+import { confirmAdminPassword, isAdmin } from "../../../lib/admin-auth";
 import { EMAIL_RE } from "../../../lib/alert-email";
 import {
   createFarmer,
   deleteFarmer,
+  editFarmer,
   listFarmers,
   regenerateQr,
   toAdminView,
@@ -38,6 +39,35 @@ export async function POST(request: Request) {
   } catch (err) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : "Could not create account." },
+      { status: 409 },
+    );
+  }
+}
+
+// Edit a farmer's details: needs the admin password again
+export async function PUT(request: Request) {
+  if (!(await isAdmin())) return unauthorized();
+  const body = await request.json().catch(() => ({}));
+  if (!(await confirmAdminPassword(String(body.password ?? "")))) {
+    return NextResponse.json({ error: "Incorrect admin password." }, { status: 403 });
+  }
+  const name = String(body.name ?? "").trim();
+  const email = String(body.email ?? "").trim();
+  if (!name) return NextResponse.json({ error: "Enter the farmer's name." }, { status: 400 });
+  if (!EMAIL_RE.test(email)) return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
+
+  try {
+    const farmer = await editFarmer(String(body.id ?? ""), {
+      name,
+      email,
+      phone: String(body.phone ?? "").trim(),
+      farm: String(body.farm ?? "").trim(),
+    });
+    if (!farmer) return NextResponse.json({ error: "Farmer not found." }, { status: 404 });
+    return NextResponse.json({ farmer: toAdminView(farmer) });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Could not save changes." },
       { status: 409 },
     );
   }

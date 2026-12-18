@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Incorrect username or password." }, { status: 401 });
   }
   const res = NextResponse.json({ authed: true });
-  res.cookies.set(ADMIN_COOKIE, createToken(), {
+  res.cookies.set(ADMIN_COOKIE, createToken(String(username ?? "")), {
     httpOnly: true,
     sameSite: "strict",
     secure: process.env.NODE_ENV === "production",

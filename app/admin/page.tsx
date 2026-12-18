@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
+import Logo from "../logo";
 import {
   ArrowLeft,
   Eye,
   CheckCircle2,
   Download,
   LayoutDashboard,
+  Lock,
   LogOut,
+  Pencil,
   Mail,
   Menu,
   Plus,
@@ -160,9 +163,11 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
       <div className="hidden lg:flex flex-col justify-between p-12 bg-linear-to-br from-[#f7f5ee] via-white to-[#f6f4ec] text-[#1f3324] relative overflow-hidden">
         <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-[#7cb342]/10 blur-3xl" />
         <div className="absolute bottom-0 left-0 w-80 h-80 rounded-full bg-[#b5cf8a]/10 blur-3xl" />
-        <div className="relative flex items-center gap-2 text-xl font-bold">
-          <Logo />
-          Hydro<span className="text-[#5a8a2e] -ml-2">Sense</span>
+        <div className="relative flex items-center gap-2.5 text-xl font-bold tracking-tight">
+          <Logo size={46} />
+          <span>
+            Hydro<span className="text-[#5a8a2e]">Sense</span>
+          </span>
         </div>
         <div className="relative">
           <h2 className="text-4xl font-bold leading-tight">
@@ -180,9 +185,11 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
       {/* Form */}
       <div className="flex items-center justify-center p-6 bg-slate-50 lg:bg-white">
         <form onSubmit={submit} className="w-full max-w-sm">
-          <div className="lg:hidden flex items-center gap-2 text-xl font-bold text-slate-900 mb-8">
-            <Logo />
-            Hydro<span className="text-[#0fbf8c] -ml-2">Sense</span>
+          <div className="lg:hidden flex items-center gap-2.5 text-xl font-bold tracking-tight text-[#1f3324] mb-8">
+            <Logo size={40} />
+            <span>
+              Hydro<span className="text-[#5a8a2e]">Sense</span>
+            </span>
           </div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#7cb342]/10 text-[#0a9f78] text-xs font-semibold mb-4">
             <ShieldCheck className="w-3.5 h-3.5" /> Admin access
@@ -228,15 +235,6 @@ function AdminLogin({ configured, onSuccess }: { configured: boolean; onSuccess:
         </form>
       </div>
     </main>
-  );
-}
-
-function Logo() {
-  return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M12 2l7 9-7 4-7-4 7-9z" fill="#7cb342" />
-      <path d="M5 11l7 4 7-4-7 11-7-11z" fill="#b5cf8a" opacity="0.7" />
-    </svg>
   );
 }
 
@@ -307,6 +305,16 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
     const res = await fetch(`/api/admin/farmers?id=${encodeURIComponent(id)}`, { method: "DELETE" });
     if (res.ok) setClients((prev) => prev.filter((c) => c.id !== id));
   }, []);
+  const editClient = useCallback(async (id: string, input: NewFarmer, password: string) => {
+    const res = await fetch("/api/admin/farmers", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, password, ...input }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Could not save changes.");
+    setClients((prev) => prev.map((c) => (c.id === id ? data.farmer : c)));
+  }, []);
   const regenerateClient = useCallback(async (id: string) => {
     const res = await fetch("/api/admin/farmers", {
       method: "PATCH",
@@ -331,8 +339,8 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
         }`}
       >
         <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200">
-          <div className="flex items-center gap-2 text-lg font-bold text-[#1f3324]">
-            <Logo />
+          <div className="flex items-center gap-2.5 text-lg font-bold tracking-tight text-[#1f3324]">
+            <Logo size={36} />
             <span>
               Hydro<span className="text-[#5a8a2e]">Sense</span>
             </span>
@@ -418,6 +426,7 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
               onAdd={addClient}
               onRemove={removeClient}
               onRegenerate={regenerateClient}
+              onEdit={editClient}
             />
           )}
           {section === "cameras" && (
@@ -575,16 +584,20 @@ function QrBadges({
   onAdd,
   onRemove,
   onRegenerate,
+  onEdit,
 }: {
   clients: Client[];
   loading: boolean;
   onAdd: (input: NewFarmer) => Promise<Client>;
   onRemove: (id: string) => Promise<void>;
   onRegenerate: (id: string) => Promise<void>;
+  onEdit: (id: string, input: NewFarmer, password: string) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const [qrFor, setQrFor] = useState<string | null>(null);
+  const [editFor, setEditFor] = useState<string | null>(null);
+  const editClient = clients.find((c) => c.id === editFor) ?? null;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -669,6 +682,9 @@ function QrBadges({
                       <Link href={`/admin/farm?systemId=${encodeURIComponent(c.systemId)}`} className={ghostBtn} title="Open this farmer's dashboard">
                         <Eye className="w-3.5 h-3.5" /> View farm
                       </Link>
+                      <button onClick={() => setEditFor(c.id)} className={ghostBtn} title="Edit details (needs the admin password)">
+                        <Pencil className="w-3.5 h-3.5" /> Edit
+                      </button>
                       <button onClick={() => setQrFor(c.id)} className={ghostBtn}>
                         <QrCode className="w-3.5 h-3.5" /> QR badge
                       </button>
@@ -698,6 +714,17 @@ function QrBadges({
             const farmer = await onAdd(input);
             setCreating(false);
             setQrFor(farmer.id); // show the new badge right away
+          }}
+        />
+      )}
+
+      {editClient && (
+        <EditFarmerModal
+          client={editClient}
+          onClose={() => setEditFor(null)}
+          onSave={async (input, password) => {
+            await onEdit(editClient.id, input, password);
+            setEditFor(null);
           }}
         />
       )}
@@ -823,6 +850,140 @@ function CreateFarmerModal({
           </button>
           <button type="submit" disabled={busy} className={primaryBtn}>
             <Plus className="w-4 h-4" /> {busy ? "Creating..." : "Create account"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Step 1: the admin password. Step 2: the farmer's details. The server checks the password again on save. */
+function EditFarmerModal({
+  client,
+  onClose,
+  onSave,
+}: {
+  client: Client;
+  onClose: () => void;
+  onSave: (input: NewFarmer, password: string) => Promise<void>;
+}) {
+  const [password, setPassword] = useState("");
+  const [unlocked, setUnlocked] = useState(false);
+  const [form, setForm] = useState<NewFarmer>({
+    name: client.name,
+    email: client.email,
+    phone: client.phone,
+    farm: client.farm,
+  });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const set = (key: keyof NewFarmer) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  async function unlock(event: React.FormEvent) {
+    event.preventDefault();
+    if (!password) return setError("Enter the admin password.");
+    setBusy(true);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/confirm-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Incorrect admin password.");
+      setUnlocked(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Incorrect admin password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (!form.name.trim()) return setError("Enter the farmer's name.");
+    if (!EMAIL_RE.test(form.email.trim())) return setError("Enter a valid email address.");
+    setBusy(true);
+    setError("");
+    try {
+      await onSave(
+        { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim(), farm: form.farm.trim() },
+        password,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save changes.");
+      setBusy(false);
+    }
+  }
+
+  const errorBox = error && (
+    <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>
+  );
+
+  if (!unlocked) {
+    return (
+      <Modal title={`Edit ${client.name}`} subtitle="Enter the admin password to edit this account." onClose={onClose}>
+        <form onSubmit={unlock} className="p-6 flex flex-col gap-4">
+          <div className="flex items-center gap-3 p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+            <Lock className="w-4 h-4 shrink-0" />
+            Changing a farmer&apos;s email or phone changes where their alerts go, so this needs the admin password.
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Admin password</label>
+            <input
+              className={field}
+              type="password"
+              autoFocus
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          {errorBox}
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={onClose} className={ghostBtn + " h-11 px-4 text-sm"}>
+              Cancel
+            </button>
+            <button type="submit" disabled={busy} className={primaryBtn}>
+              <Lock className="w-4 h-4" /> {busy ? "Checking..." : "Continue"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title={`Edit ${client.name}`} subtitle={`System ID ${client.systemId}. The QR badge stays the same.`} onClose={onClose}>
+      <form onSubmit={save} className="p-6 flex flex-col gap-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Full name *</label>
+          <input className={field} autoFocus value={form.name} onChange={set("name")} />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-600 mb-1.5">Email *</label>
+          <input className={field} type="email" value={form.email} onChange={set("email")} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Phone</label>
+            <input className={field} placeholder="09XX XXX XXXX" value={form.phone} onChange={set("phone")} />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1.5">Farm / location</label>
+            <input className={field} value={form.farm} onChange={set("farm")} />
+          </div>
+        </div>
+        {errorBox}
+        <div className="flex justify-end gap-2 pt-2">
+          <button type="button" onClick={onClose} className={ghostBtn + " h-11 px-4 text-sm"}>
+            Cancel
+          </button>
+          <button type="submit" disabled={busy} className={primaryBtn}>
+            <CheckCircle2 className="w-4 h-4" /> {busy ? "Saving..." : "Save changes"}
           </button>
         </div>
       </form>
