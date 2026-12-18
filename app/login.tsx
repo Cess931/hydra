@@ -372,12 +372,14 @@ export default function App({
     const pull = async () => {
       try {
         const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&limit=1`, { cache: "no-store" });
-        const { latest } = await res.json();
+        const { latest, ageMs } = await res.json();
         if (stop) return;
         const at = latest ? new Date(latest.created_at).getTime() : 0;
         if (at) setLastUpdated(new Date(at).toLocaleTimeString());
-        if (Date.now() - at >= OFFLINE_AFTER_MS) return goOffline();
-        lastFresh = at;
+        // How old the reading is comes from the server: this device's own clock may be wrong
+        const age = typeof ageMs === "number" ? ageMs : Date.now() - at;
+        if (!latest || age >= OFFLINE_AFTER_MS) return goOffline();
+        lastFresh = Date.now(); // this device's clock, only compared with itself
         setLiveSensors(true);
         setTelemetry({
           pH: latest.ph ?? null,

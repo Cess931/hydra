@@ -67,6 +67,7 @@ export async function GET(request: Request) {
       "Content-Type": "image/jpeg",
       "Cache-Control": "no-store",
       "X-Frame-Time": String(t),
+      "X-Frame-Age": String(t ? Math.max(0, Date.now() - t) : 0), // server clock: viewers' clocks may be wrong
     },
   });
 }

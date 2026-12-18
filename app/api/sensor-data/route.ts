@@ -116,7 +116,8 @@ export async function GET(request: Request) {
     });
   }
   return NextResponse.json(
-    { latest: rows[0] ?? null, history: rows.reverse() },
+    // ageMs: measured with the server's clock, so a viewer whose phone clock is wrong still sees live readings
+    { latest: rows[0] ?? null, ageMs: lastAt ? Date.now() - lastAt : null, history: rows.reverse() },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

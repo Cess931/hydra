@@ -94,7 +94,9 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
         }
         if (!res.ok) return;
         const t = Number(res.headers.get("X-Frame-Time") || Date.now());
-        if (Date.now() - t > STALE_MS) {
+        const ageHeader = res.headers.get("X-Frame-Age");
+        const age = ageHeader === null ? Date.now() - t : Number(ageHeader); // server-measured, so a wrong device clock doesn't matter
+        if (age > STALE_MS) {
           setStatus("error");
           return;
         }
