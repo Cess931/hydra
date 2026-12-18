@@ -1,9 +1,10 @@
 // ESP32-CAM push camera: the ESP32 uploads JPEG frames to /api/camera-frame.
 // Each farmer's camera key is derived from their secret token, so no extra settings are needed.
 import { createHmac, timingSafeEqual } from "crypto";
+import { SHARED_KIT } from "./shared-kit";
 
-/** Systems allowed to use a camera. Only Bill's system for now. */
-export const CAMERA_SYSTEMS = ["HS-4FBDF4"];
+/** Systems whose hardware may upload readings and frames. Only the shared kit; every account views it (shared-kit.ts). */
+export const CAMERA_SYSTEMS = [SHARED_KIT];
 
 export const cameraAllowed = (systemId: string) => CAMERA_SYSTEMS.includes(systemId);
 

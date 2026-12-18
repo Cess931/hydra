@@ -35,7 +35,8 @@ const SNAPSHOT_EVERY_S = 10;
 const POLL_MS = 300;
 const STALE_MS = 20000; // no new frame for 20s = camera offline
 
-export default function PlantCamera({ systemId }: { systemId?: string }) {
+/** systemId: the signed-in account (saved scans). liveId: whose camera feed to show (the shared kit). */
+export default function PlantCamera({ systemId, liveId = systemId }: { systemId?: string; liveId?: string }) {
   const [status, setStatus] = useState<Status>("loading");
   const [size, setSize] = useState({ w: 16, h: 9 });
   const [streamUrl, setStreamUrl] = useState("");
@@ -51,7 +52,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
 
   // Pull the newest frame the ESP32-CAM uploaded, about once a second
   useEffect(() => {
-    if (!systemId) return;
+    if (!liveId) return;
     let stopped = false;
     let lastUrl = "";
     let newest = 0; // frame time of the picture on screen
@@ -64,7 +65,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const channel = sb
-      .channel(cameraChannel(systemId))
+      .channel(cameraChannel(liveId))
       .on("broadcast", { event: FRAME_EVENT }, ({ payload }) => {
         const t = Number(payload?.t) || 0;
         if (stopped || !payload?.jpg || t <= newest) return;
@@ -84,7 +85,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
       if (inFlight >= 3 || document.visibilityState !== "visible") return;
       inFlight++;
       try {
-        const res = await fetch(`/api/camera-frame?systemId=${encodeURIComponent(systemId)}&t=${Date.now()}`, {
+        const res = await fetch(`/api/camera-frame?systemId=${encodeURIComponent(liveId)}&t=${Date.now()}`, {
           cache: "no-store",
         });
         if (stopped) return;
@@ -122,7 +123,7 @@ export default function PlantCamera({ systemId }: { systemId?: string }) {
       sb.removeChannel(channel);
       if (lastUrl) URL.revokeObjectURL(lastUrl);
     };
-  }, [systemId]);
+  }, [liveId]);
 
   // This account's saved snapshots + history
   const loadSaved = useCallback(async () => {

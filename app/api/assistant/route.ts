@@ -10,6 +10,7 @@ import { hourlyLimit } from "../../lib/rate-limit";
 import { latestReading, series } from "../../lib/sensor-history";
 import { tempGrade } from "../../lib/temp-grade";
 import { MAX_TANK_CM, waterGrade } from "../../lib/water-grade";
+import { liveSystemFor } from "../../lib/shared-kit";
 
 // Sprout: a Claude agent that looks up this farmer's own readings before it answers.
 // Needs ANTHROPIC_API_KEY on the server. Without it the dashboard shows Sprout's checklist only.
@@ -41,7 +42,7 @@ const Body = z.object({
 const overLimit = hourlyLimit(MAX_PER_HOUR); // the hard limit is the spend limit in the Claude Console
 
 async function currentReadings(systemId: string) {
-  const r = await latestReading(systemId);
+  const r = await latestReading(liveSystemFor(systemId)); // every account shows the shared kit's sensors
   if (!r) return { status: "No readings have ever been received from the ESP32." };
   const ageSeconds = Math.round((Date.now() - new Date(r.created_at).getTime()) / 1000);
   const invalid = (volts: number | null | undefined) =>
@@ -81,7 +82,7 @@ function toolsFor(systemId: string, send: (e: AssistantEvent) => void) {
       eager_input_streaming: true,
       run: async ({ hours }) => {
         send({ type: "status", text: `Reading the last ${hours} hour${hours > 1 ? "s" : ""}` });
-        const points = await series(systemId, hours);
+        const points = await series(liveSystemFor(systemId), hours);
         return JSON.stringify(
           points.map((p) => ({
             time: new Date(p.t).toLocaleString("en-PH", { timeZone: "Asia/Manila", dateStyle: "short", timeStyle: "short" }),

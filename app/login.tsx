@@ -17,6 +17,7 @@ import SavedSnapshots from "./saved-snapshots";
 import ReportsView from "./reports-view";
 import { NotifyButton, type NotifyDraft } from "./admin-notify";
 import { useAnnounceOnline } from "./lib/presence";
+import { liveSystemFor } from "./lib/shared-kit";
 import hydroponicBackground from "../Hydroponic.png";
 import {
   ResponsiveContainer,
@@ -332,7 +333,7 @@ export default function App({
     let stop = false;
     const pull = async () => {
       try {
-        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&hours=24`, { cache: "no-store" });
+        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&hours=24`, { cache: "no-store" });
         const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] };
         if (stop || !series) return;
         setTrendsLive(series.length > 0);
@@ -371,7 +372,8 @@ export default function App({
     };
     const pull = async () => {
       try {
-        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(currentUser.systemId)}&limit=1`, { cache: "no-store" });
+        // Every account shows the shared kit's live sensors (lib/shared-kit.ts)
+        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&limit=1`, { cache: "no-store" });
         const { latest, ageMs } = await res.json();
         if (stop) return;
         const at = latest ? new Date(latest.created_at).getTime() : 0;
@@ -1461,7 +1463,7 @@ function CameraView({ systemId }: { systemId: string }) {
         <h2 className="text-lg font-bold text-[#1f3324]">Plant Monitoring</h2>
         <span className="text-[11px] text-stone-600/60">Live camera</span>
       </div>
-      <PlantCamera systemId={systemId} />
+      <PlantCamera systemId={systemId} liveId={liveSystemFor(systemId)} />
     </div>
   );
 }
