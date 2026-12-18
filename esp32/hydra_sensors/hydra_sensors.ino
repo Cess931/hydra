@@ -10,9 +10,10 @@
 //                        OUT+ / OUT- -> pump + / pump -, with a diode across the pump (stripe to +)
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump, pumpNote } to the HydroSense site every 1 s.
 //
-// Automatic refill: when the water is 11 cm or more below the sensor ("Very low" on the dashboard) for 5 s,
+// Automatic refill: every time the water is 11 cm or more below the sensor ("Very low" on the dashboard) for 3 s,
 // the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm). Safety: it stops if the level
-// reading is lost, never runs longer than 2 min at a time, and after 3 too-long runs stays off until 'pump auto'.
+// reading is lost, never runs longer than 2 min at a time (then rests 1 min), and after 3 too-long runs in a row
+// (no water reaching the tank: empty supply or blocked hose) stays off until 'pump auto'.
 //
 // Calibration is stored in the ESP32 flash (survives power loss).
 // Calibrate from Serial Monitor (115200, "Newline"):
@@ -62,10 +63,9 @@ const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and 
 const float DEFAULT_REFILL_START_CM = 11.0f; // "Very low" starts here: the pump waits until the water is really low
 const float DEFAULT_REFILL_STOP_CM  = 6.0f;  // inside "Good", with a margin before "Too full"
 const float MAX_SENSIBLE_CM = 50.0f;         // farther = the sensor sees a wall or the floor, not the water: never pump on it
-const unsigned long PUMP_START_CONFIRM_MS = 5000;          // low for 5 s in a row first (ripples, splashes)
+const unsigned long PUMP_START_CONFIRM_MS = 3000;          // low for 3 s in a row first, so one splash doesn't start it
 const unsigned long PUMP_MAX_RUN_MS       = 120000;        // longest single refill: longer = empty supply, blocked hose or dead pump
-const unsigned long PUMP_REST_MS          = 60000;         // after a refill, let the water settle before deciding again
-const unsigned long PUMP_PAUSE_MS         = 30UL * 60000;  // after a too-long run, wait 30 min before trying again
+const unsigned long PUMP_PAUSE_MS         = 60000;         // after a too-long run only: 1 min off so a dry pump can cool
 const unsigned long PUMP_NO_LEVEL_STOP_MS = 5000;          // stop if the level reading is lost this long while pumping
 const int PUMP_MAX_TIMEOUTS = 3;                           // this many too-long runs in a row: stay off until 'pump auto'
 
@@ -267,7 +267,7 @@ void updatePump(float dist, unsigned long now) {
       } else {
         pausedUntil = now + PUMP_PAUSE_MS;
         if (!pausedUntil) pausedUntil = 1;
-        pumpNote = "paused 30 min after a too-long run";
+        pumpNote = "paused 1 min after a too-long run";
       }
     }
     return;
@@ -282,7 +282,7 @@ void updatePump(float dist, unsigned long now) {
     return;
   }
   if (pausedUntil) return;  // still paused after a too-long run
-  if (pumpChanged && now - pumpChanged < PUMP_REST_MS) { pumpNote = "low, letting the water settle"; return; }
+  // Otherwise: every time the water is below the threshold, refill (no waiting after the last refill)
   if (!lowSince) lowSince = now;
   if (now - lowSince < PUMP_START_CONFIRM_MS) { pumpNote = "low, confirming"; return; }
   lowSince = 0;
