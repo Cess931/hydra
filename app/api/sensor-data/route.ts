@@ -3,6 +3,7 @@ import { findBySystemId } from "../../lib/farmers";
 import { cameraAllowed, cameraKeyMatches } from "../../lib/camera-key";
 import { db } from "../../lib/supabase";
 import { memory, series, type Reading } from "../../lib/sensor-history";
+import { OFFLINE_AFTER_MS, checkSensorsOffline } from "../../lib/auto-alerts";
 
 // Live water readings from the ESP32 dev kit (pH on GPIO35, DS18B20 temp on GPIO4, TDS/EC on GPIO32, ultrasonic level on GPIO5/18).
 // POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } (ec in mS/cm, level in %, distance in cm)
@@ -73,6 +74,8 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true });
 }
 
+const lastOfflineCheck = new Map<string, number>(); // at most one offline check a minute per system
+
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const systemId = params.get("systemId") ?? "";
@@ -92,6 +95,15 @@ export async function GET(request: Request) {
       .order("created_at", { ascending: false })
       .limit(limit);
     rows = data ?? [];
+  }
+  // Dashboard open and the ESP32 went quiet: email now instead of waiting for the schedule
+  const lastAt = rows[0] ? new Date(rows[0].created_at).getTime() : 0;
+  if (Date.now() - lastAt > OFFLINE_AFTER_MS && Date.now() - (lastOfflineCheck.get(systemId) ?? 0) > 60_000) {
+    lastOfflineCheck.set(systemId, Date.now());
+    after(async () => {
+      const farmer = await findBySystemId(systemId);
+      if (farmer) await checkSensorsOffline(farmer).catch((e) => console.error("offline auto-alert failed:", e));
+    });
   }
   return NextResponse.json(
     { latest: rows[0] ?? null, history: rows.reverse() },

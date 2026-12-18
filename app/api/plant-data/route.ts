@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { checkPlantRisk } from "../../lib/auto-alerts";
 import { findBySystemId } from "../../lib/farmers";
 import { SYSTEM_ID_RE, addPlantSnapshot, readPlantData, type PlantAnalysis } from "../../lib/plant-data";
 
@@ -55,6 +56,8 @@ export async function POST(request: Request) {
 
   try {
     const snap = await addPlantSnapshot(farmer.systemId, { image, overlay, analysis: clean });
+    // Leaves drying? Email the farmer automatically (after the response, so saving stays fast)
+    after(() => checkPlantRisk(farmer, clean, overlay).catch((e) => console.error("plant auto-alert failed:", e)));
     return NextResponse.json({ snapshot: snap });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : "Could not save snapshot." }, { status: 500 });

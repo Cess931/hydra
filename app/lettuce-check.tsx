@@ -74,7 +74,7 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
       const res = await fetch("/api/lettuce-check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify({ image, systemId }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) setSignedOut(true);

@@ -14,6 +14,7 @@ import { AnalyticsOverview, ReadingsTable, WaterLevelTrend, type SystemCheck } f
 import { LEVELS, type LeafLevel } from "./lib/leaf-analysis";
 import SavedSnapshots from "./saved-snapshots";
 import ReportsView from "./reports-view";
+import { NotifyButton, type NotifyDraft } from "./admin-notify";
 import hydroponicBackground from "../Hydroponic.png";
 import {
   ResponsiveContainer,
@@ -43,6 +44,7 @@ import {
   Sliders,
   Power,
   ShieldCheck,
+  ArrowLeft,
   Eye,
   EyeOff,
   Search,
@@ -87,6 +89,7 @@ export const SESSION_KEY = "hydra-session";
 type UserData = {
   name: string;
   email: string;
+  phone?: string; // SMS alerts go here (missing for sessions saved before SMS was added)
   role: string;
   systemId: string;
 };
@@ -257,16 +260,21 @@ function loadSession(): {
   }
 }
 
+/** Admin Farm View: the farmer's own dashboard, opened by the admin (no QR), with manual email/SMS buttons */
+export type AdminView = { user: UserData; switcher?: React.ReactNode };
+
 export default function App({
   language,
   initialName,
+  adminView,
 }: {
   language: Language;
   initialName: string;
+  adminView?: AdminView;
 }) {
   // Restore the signed-in user and the screen they were on after a reload
-  const [saved] = useState(loadSession);
-  const [currentUser, setCurrentUser] = useState<UserData | null>(saved?.user ?? null);
+  const [saved] = useState(() => (adminView ? null : loadSession()));
+  const [currentUser, setCurrentUser] = useState<UserData | null>(adminView?.user ?? saved?.user ?? null);
   const [activeTab, setActiveTab] = useState<DashboardTab>(
     saved?.tab && saved.tab !== "profile" && saved.tab !== "settings" ? saved.tab : "home",
   );
@@ -278,8 +286,9 @@ export default function App({
   // Real-time telemetry state
   const [telemetry, setTelemetry] = useState<Telemetry>(NO_READINGS);
 
-  // Remember where the user is
+  // Remember where the user is (never in Farm View: it would replace a farmer's session in this browser)
   useEffect(() => {
+    if (adminView) return;
     try {
       if (currentUser) {
         localStorage.setItem(
@@ -292,7 +301,7 @@ export default function App({
     } catch {
       // ignore storage errors
     }
-  }, [currentUser, activeTab, analyticsSubTab]);
+  }, [currentUser, activeTab, analyticsSubTab, adminView]);
 
   const [chartData, setChartData] = useState<HistoricalDataPoint[]>([]);
   const [lastUpdated, setLastUpdated] = useState("No data yet"); // time of the last real reading
@@ -401,7 +410,23 @@ export default function App({
       {/* Mobile Shell Frame */}
       <div className="w-full max-w-md md:max-w-3xl lg:max-w-none bg-linear-to-b from-[#f7f5ee] via-[#f3f1e7] to-[#efede2] flex flex-col lg:flex-row min-h-screen relative shadow-2xl border-x lg:border-x-0 border-[#a3c585]/15 pb-20 lg:pb-0">
         <div className="flex-1 flex flex-col min-w-0 lg:order-2">
-        
+        {adminView && (
+          <div className="sticky top-0 z-40 px-4 lg:px-8 py-2 bg-amber-50 border-b border-amber-200 text-amber-900 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider">
+              <ShieldCheck className="w-4 h-4" /> Admin view
+            </span>
+            <span className="text-xs">
+              Viewing <b>{currentUser?.name}</b>&apos;s farm · {currentUser?.systemId}
+            </span>
+            <span className="ml-auto flex items-center gap-2">
+              {adminView.switcher}
+              <Link href="/admin" className="h-8 px-3 rounded-lg border border-amber-300 bg-white text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-amber-100">
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to admin
+              </Link>
+            </span>
+          </div>
+        )}
+
         {/* Status Bar Header */}
         <div className="px-4 lg:px-8 py-2 lg:py-0 lg:h-[89px] grid grid-cols-[1fr_auto_1fr] items-center gap-3 text-xs lg:text-base font-semibold text-[#e8f0d8] tracking-wider bg-[#1f3324] border-b border-white/10 lg:bg-white lg:text-[#1f3324] lg:border-[#a3c585]/40 lg:shadow-sm">
           <span className="justify-self-start">
@@ -431,6 +456,9 @@ export default function App({
 
         {/* Content Views */}
         <main className="flex-1 px-4 py-3 lg:px-10 lg:py-8 w-full lg:max-w-6xl lg:mx-auto overflow-y-auto">
+          {adminView && (
+            <AdminTabBar tab={activeTab} user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} />
+          )}
           {activeTab === "home" && (
             <HomeView
               user={currentUser}
@@ -442,7 +470,7 @@ export default function App({
                 setAnalyticsSubTab("plant"); // opened from the leaf card
                 setActiveTab("analytics");
               }}
-              onOpenSettings={() => setProfileOpen(true)}
+              onOpenSettings={() => !adminView && setProfileOpen(true)}
               onOpenAlerts={() => setActiveTab("alerts")}
             />
           )}
@@ -461,7 +489,7 @@ export default function App({
           {activeTab === "cameras" && <CameraView systemId={currentUser.systemId} />}
 
           {activeTab === "alerts" && (
-            <AlertsView user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} />
+            <AlertsView user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} admin={Boolean(adminView)} />
           )}
 
           {activeTab === "reports" && (
@@ -523,6 +551,17 @@ export default function App({
             />
           </div>
 
+          {adminView ? (
+            <div className="hidden lg:flex flex-col gap-3 mt-auto pt-4">
+              <Link
+                href="/admin"
+                className="flex items-center gap-3 p-3 rounded-xl border border-white/10 bg-white/5 text-sm font-semibold text-white hover:bg-white/10 transition"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back to admin
+              </Link>
+            </div>
+          ) : (
+            <>
           <div className="hidden lg:block px-3 pt-5 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c9d6b5]/60">
             Account
           </div>
@@ -559,14 +598,16 @@ export default function App({
               </button>
             </div>
           </div>
+            </>
+          )}
         </nav>
       </div>
 
-      <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec, waterDistance: telemetry.waterDistance }} live={liveSensors} name={currentUser.name} onNavigate={(target) => {
+      {!adminView && <RobotHelper readings={{ pH: telemetry.pH, temp: telemetry.temp, ec: telemetry.ec, waterDistance: telemetry.waterDistance }} live={liveSensors} name={currentUser.name} onNavigate={(target) => {
         if (target === "water") setAnalyticsSubTab("water");
         if (target === "plant") setAnalyticsSubTab("plant");
         setActiveTab(target === "water" || target === "plant" ? "analytics" : target);
-      }} onSignInAgain={handleLogout} />
+      }} onSignInAgain={handleLogout} />}
 
       {profileOpen && (
         <ProfileModal
@@ -1407,35 +1448,14 @@ function AlertsView({
   telemetry,
   liveSensors,
   lastUpdated,
+  admin = false,
 }: {
   user: UserData;
   telemetry: Telemetry;
   liveSensors: boolean;
   lastUpdated: string;
+  admin?: boolean; // Farm View: a Notify button on every alert
 }) {
-  const [sendState, setSendState] = useState<
-    Record<number, { status: "sending" | "sent" | "error"; message?: string }>
-  >({});
-
-  async function sendAlert(item: { id: number; title: string; desc: string; time: string; type: string }) {
-    setSendState((prev) => ({ ...prev, [item.id]: { status: "sending" } }));
-    try {
-      const res = await fetch("/api/send-alert", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ systemId: user.systemId, ...item }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Failed to send email.");
-      setSendState((prev) => ({ ...prev, [item.id]: { status: "sent", message: data.to } }));
-    } catch (err) {
-      setSendState((prev) => ({
-        ...prev,
-        [item.id]: { status: "error", message: err instanceof Error ? err.message : "Failed to send email." },
-      }));
-    }
-  }
-
   // Built from the live ESP32 readings
   const alerts = buildAlerts(telemetry, liveSensors, lastUpdated);
 
@@ -1445,6 +1465,13 @@ function AlertsView({
         <h2 className="text-lg font-bold text-[#1f3324]">System Alerts</h2>
         <span className="text-xs text-stone-600/70">
           {alerts.filter((a) => a.type === "warning").length} need attention · {alerts.length} total
+        </span>
+      </div>
+
+      <div className="px-3.5 py-2.5 rounded-xl bg-[#7cb342]/10 border border-[#7cb342]/30 text-[11px] text-[#2f4a22] flex items-center gap-2">
+        <Mail className="w-3.5 h-3.5 shrink-0" />
+        <span>
+          Alerts are sent automatically to <b>{user.email}</b>{user.phone ? <> and by SMS to <b>{user.phone}</b></> : null} when your sensors go offline or your plant shows signs of drying.
         </span>
       </div>
 
@@ -1473,30 +1500,118 @@ function AlertsView({
                 <span className="text-[10px] text-stone-600/50">{item.time}</span>
               </div>
               <p className="text-xs text-stone-800/80 mt-1 leading-relaxed">{item.desc}</p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <button
-                  onClick={() => sendAlert(item)}
-                  disabled={sendState[item.id]?.status === "sending"}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#7cb342] text-[#22392a] text-xs font-bold hover:bg-[#8bc34a] disabled:opacity-60 disabled:cursor-wait transition"
-                >
-                  <Mail className="w-3.5 h-3.5" />
-                  {sendState[item.id]?.status === "sending"
-                    ? "Sending..."
-                    : sendState[item.id]?.status === "sent"
-                      ? "Resend"
-                      : "Send"}
-                </button>
-                {sendState[item.id]?.status === "sent" && (
-                  <span className="text-[11px] text-[#4f7f25]">Sent to {sendState[item.id]?.message || user.email}</span>
-                )}
-                {sendState[item.id]?.status === "error" && (
-                  <span className="text-[11px] text-red-600">{sendState[item.id]?.message}</span>
-                )}
-              </div>
+              {admin && (
+                <div className="mt-2.5">
+                  <NotifyButton
+                    farmer={user}
+                    size="sm"
+                    label="Notify about this"
+                    draft={() => ({ title: item.title, desc: item.desc, type: item.type === "warning" ? "warning" : "info" })}
+                  />
+                </div>
+              )}
             </div>
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// ============================================================================
+// ADMIN FARM VIEW: "Notify farmer" bar at the top of every tab
+// ============================================================================
+const TAB_LABEL: Partial<Record<DashboardTab, string>> = {
+  home: "Dashboard",
+  analytics: "Analytics",
+  cameras: "Plant Monitoring",
+  alerts: "Alerts",
+  reports: "Reports",
+};
+
+/** Plain-language readings for a message, plus the ones that need attention */
+function describeReadings(t: Telemetry, live: boolean, lastUpdated: string) {
+  if (!live) {
+    const since = lastUpdated === "No data yet" ? "" : ` (last reading ${lastUpdated})`;
+    return { text: `Your sensors are offline${since}. Please check the ESP32's power, wires and Wi-Fi.`, issues: ["Sensors offline"] };
+  }
+  const parts: string[] = [];
+  const issues: string[] = [];
+  if (t.pH !== null) {
+    const r = readingStatus("pH", t.pH);
+    parts.push(`pH ${t.pH} (${r.label})`);
+    if (r.tone === "warn") issues.push(r.tip);
+  }
+  if (t.temp !== null) {
+    const r = readingStatus("temp", t.temp);
+    parts.push(`water ${t.temp}°C (${r.label})`);
+    if (r.tone === "warn") issues.push(r.tip);
+  }
+  if (t.ec !== null) {
+    const r = readingStatus("ec", t.ec);
+    parts.push(`EC ${t.ec} mS/cm (${r.label})`);
+    if (r.tone === "warn") issues.push(r.tip);
+  }
+  if (t.waterDistance !== null) {
+    const w = waterGrade(t.waterDistance);
+    parts.push(`water level ${w.label.toLowerCase()}`);
+    if (!w.ok) issues.push(`Water level: ${w.message}`);
+  }
+  return { text: parts.length ? `Current readings: ${parts.join(", ")}.` : "No sensor readings right now.", issues };
+}
+
+function AdminTabBar({
+  tab,
+  user,
+  telemetry,
+  liveSensors,
+  lastUpdated,
+}: {
+  tab: DashboardTab;
+  user: UserData;
+  telemetry: Telemetry;
+  liveSensors: boolean;
+  lastUpdated: string;
+}) {
+  const leaf = useLatestLeaf(user.systemId);
+  const first = user.name.split(" ")[0];
+
+  const draft = (): NotifyDraft => {
+    const { text, issues } = describeReadings(telemetry, liveSensors, lastUpdated);
+    const leafBad = leaf && leaf.level !== "healthy" && leaf.level !== "none" && Date.now() - leaf.t < SCAN_MAX_AGE_MS;
+    switch (tab) {
+      case "analytics":
+        return issues.length
+          ? { title: "Water quality needs attention", desc: `Hi ${first}, ${issues.join(" ")} ${text}`, type: "warning" }
+          : { title: "Water quality update", desc: `Hi ${first}, your water quality looks good. ${text}`, type: "info" };
+      case "cameras":
+        return leafBad
+          ? { title: "Your plants need attention", desc: `Hi ${first}, the latest plant check shows ${LEVELS[leaf.level].label.toLowerCase()}. ${LEVELS[leaf.level].advice}`, type: "warning" }
+          : { title: "Plant check", desc: `Hi ${first}, I looked at your plants on the camera. Please check them and remove any yellow or brown leaves.`, type: "info" };
+      case "alerts": {
+        const warnings = buildAlerts(telemetry, liveSensors, lastUpdated).filter((a) => a.type === "warning");
+        return warnings.length
+          ? { title: `${warnings.length} alert${warnings.length > 1 ? "s" : ""} need attention`, desc: `Hi ${first}, ${warnings.map((a) => `${a.title}: ${a.desc}`).join(" ")}`, type: "warning" }
+          : { title: "All clear", desc: `Hi ${first}, there are no active alerts on your farm. ${text}`, type: "info" };
+      }
+      case "reports":
+        return { title: "Your farm report", desc: `Hi ${first}, here is a quick report on your farm. ${text}${leaf ? ` Latest plant check: ${LEVELS[leaf.level].label}.` : ""}`, type: "info" };
+      default:
+        return issues.length || leafBad
+          ? { title: "Your farm needs attention", desc: `Hi ${first}, ${issues.join(" ")}${leafBad ? ` Plant check: ${LEVELS[leaf.level].label}.` : ""} ${text}`.trim(), type: "warning" }
+          : { title: "Farm check-in", desc: `Hi ${first}, I checked your farm and everything looks fine. ${text}`, type: "info" };
+    }
+  };
+
+  return (
+    <div className="mb-4 p-3 rounded-2xl bg-white border border-amber-200 shadow-sm flex flex-wrap items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Admin · {TAB_LABEL[tab] ?? "Farm"}</div>
+        <div className="text-xs text-stone-600">
+          See something that needs attention? Send {first} a message by email{user.phone ? " or SMS" : ""}.
+        </div>
+      </div>
+      <NotifyButton farmer={user} draft={draft} />
     </div>
   );
 }
@@ -1507,7 +1622,6 @@ function AlertsView({
 const SETTINGS_KEY = "hydra-settings";
 
 type AppSettings = {
-  emailAlerts: boolean;
   warningsOnly: boolean;
   alertSound: boolean;
   tempUnit: "C" | "F";
@@ -1515,7 +1629,6 @@ type AppSettings = {
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
-  emailAlerts: true,
   warningsOnly: false,
   alertSound: true,
   tempUnit: "C",
@@ -1602,13 +1715,15 @@ function SettingsView({
       <div className={section}>
         <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">Notifications</div>
         <div className="divide-y divide-stone-200">
-          <SettingToggle
-            className={row}
-            title="Email alerts"
-            desc={`Receive system alerts at ${user.email}`}
-            checked={settings.emailAlerts}
-            onChange={(v) => update("emailAlerts", v)}
-          />
+          <div className={row}>
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-[#1f3324]">Email &amp; SMS alerts</div>
+              <div className="text-xs text-stone-600/70">
+                Sent automatically to {user.email}{user.phone ? ` and by SMS to ${user.phone}` : ""} when sensors go offline or the plant is at risk
+              </div>
+            </div>
+            <span className="text-[11px] font-semibold text-[#4f7f25] shrink-0">Automatic</span>
+          </div>
           <SettingToggle
             className={row}
             title="Warnings only"

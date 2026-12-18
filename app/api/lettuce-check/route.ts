@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { currentFarmer } from "../../lib/farmer-session";
+import { isAdmin } from "../../lib/admin-auth";
+import { findBySystemId } from "../../lib/farmers";
 import { PLANT_NAMES, type HealthGuess, type LettuceBox, type PlantType } from "../../lib/lettuce";
 import { hourlyLimit } from "../../lib/rate-limit";
 
@@ -19,7 +21,10 @@ const PLANT_MODEL_URL = "https://serverless.roboflow.com/plant-classification-wm
 const MIN_CONFIDENCE = 0.4;
 const PREFIX = "data:image/jpeg;base64,";
 
-const Body = z.object({ image: z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/) });
+const Body = z.object({
+  image: z.string().max(1_500_000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/),
+  systemId: z.string().max(40).optional(), // used only when an admin is viewing a farm
+});
 const ModelReply = z.object({
   image: z.object({ width: z.number().positive(), height: z.number().positive() }),
   predictions: z.array(
@@ -37,10 +42,13 @@ const fail = (error: string, status: number) => NextResponse.json({ error }, { s
 export async function POST(request: Request) {
   const key = process.env.ROBOFLOW_API_KEY;
   if (!key) return fail("The lettuce check is not set up yet.", 503);
-  const farmer = await currentFarmer();
-  if (!farmer) return fail("Please log out and scan your QR badge again to use the lettuce check.", 401);
   const body = Body.safeParse(await request.json().catch(() => null));
   if (!body.success) return fail("That picture can't be checked. Try another one.", 400);
+  // The signed-in farmer, or the admin looking at a farmer's Plant Monitoring (Farm View)
+  const farmer =
+    (await currentFarmer()) ??
+    (body.data.systemId && (await isAdmin()) ? await findBySystemId(body.data.systemId) : null);
+  if (!farmer) return fail("Please log out and scan your QR badge again to use the lettuce check.", 401);
   if (overLimit(farmer.systemId)) return fail("You've reached the limit for this hour. Please try again later.", 429);
 
   const ask = async (url: string) => {

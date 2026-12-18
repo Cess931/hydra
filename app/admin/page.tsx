@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import {
   ArrowLeft,
+  Eye,
   CheckCircle2,
   Download,
   LayoutDashboard,
@@ -363,10 +364,10 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
 
         <div className="mt-auto p-3 border-t border-stone-200 flex flex-col gap-1">
           <Link
-            href="/"
-            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-medium text-stone-800/70 hover:bg-stone-500/5 hover:text-stone-900"
+            href="/admin/farm"
+            className="flex items-center gap-3 h-10 px-3 rounded-lg text-sm font-semibold text-[#4f7f25] bg-[#7cb342]/10 hover:bg-[#7cb342]/20"
           >
-            <ArrowLeft className="w-4.5 h-4.5" /> Back to app
+            <Eye className="w-4.5 h-4.5" /> Farm View
           </Link>
           <button
             onClick={onLogout}
@@ -439,26 +440,87 @@ function AdminConsole({ onLogout }: { onLogout: () => void }) {
 // OVERVIEW
 // =====================================================================
 function Overview({ clients, log, go }: { clients: Client[]; log: LogEntry[]; go: (s: Section) => void }) {
-  const sent = log.filter((e) => e.status === "sent");
-  const today = sent.filter((a) => new Date(a.sentAt).toDateString() === new Date().toDateString()).length;
-  const stats = [
-    { label: "Farmers", value: clients.length, icon: <Users className="w-5 h-5" />, tint: "bg-sky-50 text-sky-600" },
-    { label: "Active QR badges", value: clients.length, icon: <QrCode className="w-5 h-5" />, tint: "bg-emerald-50 text-emerald-600" },
-    { label: "Emails sent", value: sent.length, icon: <Mail className="w-5 h-5" />, tint: "bg-violet-50 text-violet-600" },
-    { label: "Sent today", value: today, icon: <Send className="w-5 h-5" />, tint: "bg-amber-50 text-amber-600" },
+  const todayStr = new Date().toDateString();
+  const delivered = log.filter((e) => e.status === "sent").length;
+  const failed = log.length - delivered;
+  const todayLog = log.filter((e) => new Date(e.sentAt).toDateString() === todayStr);
+  const todayFailed = todayLog.filter((e) => e.status === "failed").length;
+  const cameras = clients.filter((c) => c.cameraKey).length;
+  const lastFailure = log.find((e) => e.status === "failed");
+
+  const stats: { label: string; value: string | number; hint: React.ReactNode; icon: React.ReactNode; tint: string; onClick: () => void }[] = [
+    {
+      label: "Farmer accounts",
+      value: clients.length,
+      hint: "Farmers who can log in with a QR badge",
+      icon: <Users className="w-5 h-5" />,
+      tint: "bg-sky-50 text-sky-600",
+      onClick: () => go("badges"),
+    },
+    {
+      label: "Cameras linked",
+      value: `${cameras} / ${clients.length}`,
+      hint: cameras === clients.length ? "Every farmer has a camera key" : `${clients.length - cameras} farmer(s) still need a camera`,
+      icon: <Video className="w-5 h-5" />,
+      tint: "bg-emerald-50 text-emerald-600",
+      onClick: () => go("cameras"),
+    },
+    {
+      label: "Alerts delivered",
+      value: `${delivered} / ${log.length}`,
+      hint: failed > 0 ? <span className="text-red-600 font-medium">{failed} failed to send</span> : "Every email and SMS alert went through",
+      icon: <Mail className="w-5 h-5" />,
+      tint: failed > 0 ? "bg-red-50 text-red-600" : "bg-violet-50 text-violet-600",
+      onClick: () => go("alerts"),
+    },
+    {
+      label: "Alerts today",
+      value: todayLog.length,
+      hint:
+        todayLog.length === 0 ? "No alerts went out today" : todayFailed > 0 ? (
+          <span className="text-red-600 font-medium">{todayLog.length - todayFailed} delivered · {todayFailed} failed</span>
+        ) : (
+          `All ${todayLog.length} delivered`
+        ),
+      icon: <Send className="w-5 h-5" />,
+      tint: "bg-amber-50 text-amber-600",
+      onClick: () => go("alerts"),
+    },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         {stats.map((s) => (
-          <div key={s.label} className={card + " p-5"}>
+          <button
+            key={s.label}
+            onClick={s.onClick}
+            className={card + " p-5 text-left transition hover:border-[#7cb342]/60 hover:shadow-md"}
+          >
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${s.tint}`}>{s.icon}</div>
             <div className="mt-4 text-3xl font-bold tracking-tight">{s.value}</div>
-            <div className="text-sm text-slate-500">{s.label}</div>
-          </div>
+            <div className="text-sm font-medium text-slate-700">{s.label}</div>
+            <div className="mt-1 text-xs text-slate-500">{s.hint}</div>
+          </button>
         ))}
       </div>
+
+      {lastFailure && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 px-5 py-4 flex flex-wrap items-start gap-3">
+          <Mail className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-semibold text-red-700">
+              {failed} alert{failed === 1 ? "" : "s"} (email or SMS) could not be sent
+            </div>
+            <div className="text-xs text-red-700/80 mt-0.5 wrap-break-word">
+              Latest reason: {lastFailure.error || "no reason was recorded"}
+            </div>
+          </div>
+          <button onClick={() => go("alerts")} className="text-xs font-semibold text-red-700 hover:underline shrink-0">
+            Open email log
+          </button>
+        </div>
+      )}
 
       <div className="grid gap-6 xl:grid-cols-2">
         <div className={card}>
@@ -604,6 +666,9 @@ function QrBadges({
                   <td className="px-5 py-3 hidden xl:table-cell text-slate-500 text-xs">{timeAgo(c.createdAt)}</td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-1.5">
+                      <Link href={`/admin/farm?systemId=${encodeURIComponent(c.systemId)}`} className={ghostBtn} title="Open this farmer's dashboard">
+                        <Eye className="w-3.5 h-3.5" /> View farm
+                      </Link>
                       <button onClick={() => setQrFor(c.id)} className={ghostBtn}>
                         <QrCode className="w-3.5 h-3.5" /> QR badge
                       </button>
@@ -642,7 +707,15 @@ function QrBadges({
           client={qrClient}
           onClose={() => setQrFor(null)}
           onRegenerate={() => {
-            if (window.confirm(`Make a new QR badge for ${qrClient.name}? The old badge will stop working.`)) {
+            // The camera/sensor key is derived from the badge's secret, so a new badge changes it too
+            const warning =
+              `Replace ${qrClient.name}'s badge? Use this only if the badge was lost or shared.\n\n` +
+              `• The old QR badge stops working right away.\n` +
+              `• ${qrClient.name} is signed out everywhere and must scan the new badge.` +
+              (qrClient.cameraKey
+                ? `\n• This farm has an ESP32 camera and sensors: their key changes too, so they STOP SENDING until they are reflashed with the new key (Cameras page).`
+                : "");
+            if (window.confirm(warning)) {
               onRegenerate(qrClient.id);
             }
           }}
@@ -798,8 +871,8 @@ function QrModal({
           {client.farm && <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">{client.farm}</span>}
         </div>
         <div className="mt-6 w-full grid grid-cols-2 gap-2">
-          <button onClick={onRegenerate} className={ghostBtn + " h-11 text-sm"}>
-            <RefreshCw className="w-4 h-4" /> New QR
+          <button onClick={onRegenerate} className={ghostBtn + " h-11 text-sm"} title="Only if the badge was lost or shared: the old one stops working">
+            <RefreshCw className="w-4 h-4" /> Replace lost badge
           </button>
           <a href={dataUrl || undefined} download={fileName} className={primaryBtn}>
             <Download className="w-4 h-4" /> Download
@@ -1228,13 +1301,16 @@ function AlertList({ entries }: { entries: LogEntry[] }) {
   return (
     <ul className="divide-y divide-slate-100">
       {entries.map((a) => (
-        <li key={a.id} className="px-5 py-3 flex items-center gap-3">
+        <li key={a.id} className="px-5 py-3 flex items-center gap-3" title={a.status === "failed" ? a.error : undefined}>
           <span
             className={`w-2 h-2 rounded-full shrink-0 ${a.status === "failed" ? "bg-red-500" : "bg-[#7cb342]"}`}
           />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium truncate">{a.subject}</div>
-            <div className="text-xs text-slate-500 truncate">{a.to}</div>
+            <div className="text-xs text-slate-500 truncate">
+              {a.to}
+              {a.status === "failed" ? <span className="text-red-600 font-medium"> · Not sent</span> : " · Delivered"}
+            </div>
           </div>
           <span className="text-xs text-slate-400 shrink-0">{timeAgo(a.sentAt)}</span>
         </li>

@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     user: {
       name: farmer.name,
       email: farmer.email,
+      phone: farmer.phone || undefined, // shown on Alerts/Settings: where SMS alerts go
       role: "Farmer",
       systemId: farmer.systemId,
     },

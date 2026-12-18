@@ -18,6 +18,7 @@ export async function GET() {
       SUPABASE_SERVICE_ROLE_KEY: key ? `set (${key.length} chars)` : "missing",
       RESEND_API_KEY: process.env.RESEND_API_KEY ? "set" : "missing",
       GMAIL: process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD ? "set" : "missing",
+      SMS_GATEWAY: process.env.SMSGATE_USERNAME && process.env.SMSGATE_PASSWORD ? "set" : "missing",
     },
     supabase,
     // Project ID is part of the public URL, not a secret

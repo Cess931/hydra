@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/api/auto-alerts/route.ts": {
+      "experimentalTriggers": [{ "type": "schedule/v1beta" }]
+    }
+  },
+  "schedules": {
+    "auto-alerts": {
+      "schedule": "*/15 * * * *",
+      "timezone": "Asia/Manila",
+      "function": "api/auto-alerts"
+    }
+  }
+}

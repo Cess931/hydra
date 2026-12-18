@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   Leaf,
   Loader2,
-  Mail,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -58,16 +57,6 @@ const LEVEL_STYLE: Record<
 };
 
 const AUTO_SECONDS = 60;
-const EMAIL_STATE_KEY = "hydra-leaf-emailed";
-const RESEND_AFTER_MS = 6 * 60 * 60 * 1000; // same level: at most every 6 hours
-const RANK: Record<LeafLevel, number> = {
-  none: -1,
-  healthy: 0,
-  mild: 1,
-  moderate: 2,
-  severe: 3,
-};
-
 type Sensors = {
   pH: number | null;
   temp: number | null;
@@ -76,31 +65,13 @@ type Sensors = {
 };
 type Farmer = { name: string; email: string; systemId: string };
 
-function emailAlertsOn() {
-  try {
-    const s = JSON.parse(localStorage.getItem("hydra-settings") || "{}");
-    return s.emailAlerts !== false;
-  } catch {
-    return true;
-  }
-}
-
 export default function LeafHealth({
   user,
-  sensors,
 }: {
   user: Farmer;
-  sensors: Sensors;
+  sensors?: Sensors; // passed by the dashboard; plant emails now read the sensors on the server
 }) {
   const systemId = user.systemId;
-  const sensorsRef = useRef(sensors);
-  useEffect(() => {
-    sensorsRef.current = sensors;
-  }, [sensors]);
-  const [mail, setMail] = useState<{
-    kind: "ok" | "error" | "sending";
-    text: string;
-  } | null>(null);
   const [result, setResult] = useState<LeafResult | null>(null);
   const [hasData, setHasData] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -112,82 +83,6 @@ export default function LeafHealth({
     setResult(r);
     setSource(from);
   }, []);
-
-  const sendReport = useCallback(
-    async (r: LeafResult, reason: "auto" | "manual") => {
-      if (reason === "manual")
-        setMail({ kind: "sending", text: "Sending report..." });
-      const info = LEVELS[r.level];
-      try {
-        const res = await fetch("/api/plant-report", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: user.email,
-            name: user.name,
-            systemId: user.systemId,
-            reason,
-            sensors: sensorsRef.current,
-            leaf:
-              r.level === "none"
-                ? undefined
-                : {
-                    dryness: r.dryness,
-                    exactDryness: r.exactDryness,
-                    levelLabel: info.label,
-                    advice: info.advice,
-                    greenPct: r.greenPct,
-                    yellowPct: r.yellowPct,
-                    brownPct: r.brownPct,
-                    image: r.overlay,
-                  },
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || "Could not send the email.");
-        setMail({
-          kind: "ok",
-          text: `${reason === "auto" ? "Alert" : "Report"} emailed to ${user.email}`,
-        });
-        return true;
-      } catch (err) {
-        setMail({
-          kind: "error",
-          text:
-            err instanceof Error ? err.message : "Could not send the email.",
-        });
-        return false;
-      }
-    },
-    [user],
-  );
-
-  // Automatic alert: email when leaves are drying and it got worse (or 6h passed)
-  const maybeAutoEmail = useCallback(
-    async (r: LeafResult) => {
-      if (RANK[r.level] < RANK.mild || !emailAlertsOn()) return;
-      let last: { level: LeafLevel; at: number } | null = null;
-      try {
-        last = JSON.parse(localStorage.getItem(EMAIL_STATE_KEY) || "null");
-      } catch {
-        // ignore
-      }
-      const worse = !last || RANK[r.level] > RANK[last.level];
-      const stale = !last || Date.now() - last.at > RESEND_AFTER_MS;
-      if (!worse && !stale) return;
-      if (await sendReport(r, "auto")) {
-        try {
-          localStorage.setItem(
-            EMAIL_STATE_KEY,
-            JSON.stringify({ level: r.level, at: Date.now() }),
-          );
-        } catch {
-          // ignore
-        }
-      }
-    },
-    [sendReport],
-  );
 
   const lastSnapId = useRef<string | null>(null);
   const [history, setHistory] = useState<
@@ -205,7 +100,6 @@ export default function LeafHealth({
       if (!snap) return;
       setHasData(true);
       if (snap.id === lastSnapId.current) return;
-      const isNew = lastSnapId.current !== null;
       lastSnapId.current = snap.id;
       const a = snap.analysis;
       const r: LeafResult = {
@@ -221,11 +115,10 @@ export default function LeafHealth({
       };
       setResult(r);
       setSource("camera");
-      if (isNew) maybeAutoEmail(r);
     } catch {
       // keep current
     }
-  }, [systemId, maybeAutoEmail]);
+  }, [systemId]);
 
   useEffect(() => {
     const first = setTimeout(loadLatest, 0);
@@ -290,34 +183,9 @@ export default function LeafHealth({
           >
             <Upload className="w-3.5 h-3.5" /> Upload photo
           </button>
-          {result && (
-            <button
-              onClick={() => sendReport(result, "manual")}
-              disabled={busy || mail?.kind === "sending"}
-              className="h-8 px-3 rounded-lg border border-stone-200 text-stone-800 text-[11px] font-semibold flex items-center gap-1.5 hover:bg-stone-500/5 disabled:opacity-50"
-            >
-              {mail?.kind === "sending" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Mail className="w-3.5 h-3.5" />
-              )}
-              Email report
-            </button>
-          )}
         </div>
       </div>
 
-      {mail && mail.kind !== "sending" && (
-        <div
-          className={`mb-3 p-2.5 rounded-xl text-xs ${
-            mail.kind === "ok"
-              ? "bg-[#7cb342]/10 border border-[#7cb342]/30 text-[#4f7f25]"
-              : "bg-red-500/10 border border-red-400/30 text-red-700"
-          }`}
-        >
-          {mail.text}
-        </div>
-      )}
       {error && (
         <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-400/30 text-red-700 text-xs">
           {error}
@@ -522,7 +390,7 @@ export default function LeafHealth({
               {hasData
                 ? "Latest Snapshot AI from Plant Monitoring (every 10 seconds)."
                 : ""}{" "}
-              Email alerts go to {user.email} when drying is found.
+              Alerts are emailed and texted to you automatically when drying is found.
             </p>
           </div>
         </div>
