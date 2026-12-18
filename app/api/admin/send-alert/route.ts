@@ -30,7 +30,8 @@ export async function POST(request: Request) {
     const wantSms = body.sms === true;
     if (!wantEmail && !wantSms) return NextResponse.json({ error: "Choose email, SMS or both." }, { status: 400 });
 
-    const results: { email?: { ok: boolean; error?: string }; sms?: { ok: boolean; error?: string } } = {};
+    type Outcome = { ok: boolean; error?: string; pending?: string };
+    const results: { email?: Outcome; sms?: Outcome } = {};
 
     if (wantEmail) {
       const r = await sendAlertEmail({ to: farmer.email, name: farmer.name, title, desc, type, time: "Sent by your HydroSense admin" });
@@ -46,15 +47,15 @@ export async function POST(request: Request) {
     if (wantSms) {
       const phone = toPhE164(farmer.phone ?? "");
       const r = phone
-        ? await sendSms(phone, `HydroSense: ${title}${desc ? ` - ${desc}` : ""}`)
+        ? await sendSms(phone, `HydroSense: ${title}${desc ? ` - ${desc}` : ""}`, { waitMs: 10_000 })
         : { error: "This farmer has no valid mobile number saved." };
       await logEmail({
         to: phone ?? (farmer.phone || "no phone"), name: farmer.name, subject, kind: "admin-alert",
         status: "error" in r ? "failed" : "sent",
-        error: "error" in r ? r.error : undefined,
+        error: "error" in r ? r.error : "pending" in r ? r.pending : undefined,
         resendId: "id" in r ? r.id : undefined,
       });
-      results.sms = "error" in r ? { ok: false, error: r.error } : { ok: true };
+      results.sms = "error" in r ? { ok: false, error: r.error } : { ok: true, pending: r.pending };
     }
 
     const anyOk = results.email?.ok || results.sms?.ok;

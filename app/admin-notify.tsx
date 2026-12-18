@@ -3,11 +3,11 @@
 // Admin only (Farm View): send the farmer a message by email and/or SMS.
 // Opens with a message written from what the admin is looking at; the admin can edit it.
 import { useState } from "react";
-import { CheckCircle2, Loader2, Mail, MessageSquare, Send, X } from "lucide-react";
+import { CheckCircle2, Clock, Loader2, Mail, MessageSquare, Send, X } from "lucide-react";
 
 export type NotifyDraft = { title: string; desc: string; type: "warning" | "info" };
 type Farmer = { systemId: string; name: string; email: string; phone?: string };
-type Outcome = { ok: boolean; error?: string };
+type Outcome = { ok: boolean; error?: string; pending?: string };
 
 const SMS_LIMIT = 300; // keeps a text to 2 SMS parts
 
@@ -168,12 +168,17 @@ function Channel({
 }
 
 function Result({ icon, label, r }: { icon: React.ReactNode; label: string; r: Outcome }) {
+  const tone = !r.ok
+    ? "bg-red-50 border-red-200 text-red-700"
+    : r.pending
+      ? "bg-amber-50 border-amber-200 text-amber-800"
+      : "bg-[#7cb342]/10 border-[#7cb342]/30 text-[#2f4a22]";
   return (
-    <div className={`p-3 rounded-xl border text-sm flex items-start gap-2.5 ${r.ok ? "bg-[#7cb342]/10 border-[#7cb342]/30 text-[#2f4a22]" : "bg-red-50 border-red-200 text-red-700"}`}>
-      <span className="mt-0.5">{r.ok ? <CheckCircle2 className="w-4 h-4" /> : icon}</span>
+    <div className={`p-3 rounded-xl border text-sm flex items-start gap-2.5 ${tone}`}>
+      <span className="mt-0.5">{r.ok && !r.pending ? <CheckCircle2 className="w-4 h-4" /> : r.pending ? <Clock className="w-4 h-4" /> : icon}</span>
       <div className="min-w-0">
-        <div className="font-semibold">{label}: {r.ok ? "sent" : "not sent"}</div>
-        {r.error && <div className="text-xs mt-0.5 break-words">{r.error}</div>}
+        <div className="font-semibold">{label}: {!r.ok ? "not sent" : r.pending ? "waiting for the gateway phone" : "sent"}</div>
+        {(r.error || r.pending) && <div className="text-xs mt-0.5 break-words">{r.error || r.pending}</div>}
       </div>
     </div>
   );
