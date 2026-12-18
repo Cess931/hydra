@@ -1362,7 +1362,7 @@ function EmailLog({
       <div className="grid grid-cols-3 gap-4">
         {[
           { label: "Total emails", value: log.length, tint: "bg-sky-50 text-sky-600" },
-          { label: "Delivered to Resend", value: sentCount, tint: "bg-emerald-50 text-emerald-600" },
+          { label: "Sent", value: sentCount, tint: "bg-emerald-50 text-emerald-600" },
           { label: "Failed", value: failedCount, tint: "bg-red-50 text-red-600" },
         ].map((c) => (
           <div key={c.label} className={card + " p-4 flex items-center gap-3"}>
@@ -1477,7 +1477,7 @@ function EmailLog({
       </div>
 
       {composing && (
-        <Modal title="Compose alert" subtitle="Email an alert to a farmer through Resend." onClose={() => setComposing(false)}>
+        <Modal title="Compose alert" subtitle="Email an alert to a farmer." onClose={() => setComposing(false)}>
           <ComposeForm
             clients={clients}
             onSent={() => {
