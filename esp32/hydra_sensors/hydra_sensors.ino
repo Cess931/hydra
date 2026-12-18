@@ -4,7 +4,15 @@
 //   TDS/EC board (analog) A -> D32, + -> 3V3, - -> GND
 //   Ultrasonic HC-SR04   VCC -> VIN (5V), TRIG -> D5, GND -> GND,
 //                        ECHO -> 1k -> D18, and D18 -> 2k -> GND  (ECHO is 5 V: never wire it straight to D18)
-// Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } to the HydroSense site every 1 s.
+//   Refill pump (XY-MOS MOSFET module)
+//                        TRIG/PWM -> D26, signal GND -> ESP32 GND
+//                        VIN+ / VIN- -> the pump's own power supply (not the ESP32's 3V3 or VIN)
+//                        OUT+ / OUT- -> pump + / pump -, with a diode across the pump (stripe to +)
+// Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump, pumpNote } to the HydroSense site every 1 s.
+//
+// Automatic refill: when the water is 9 cm or more below the sensor ("Low" on the dashboard) for 5 s,
+// the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm). Safety: it stops if the level
+// reading is lost, never runs longer than 2 min at a time, and after 3 too-long runs stays off until 'pump auto'.
 //
 // Calibration is stored in the ESP32 flash (survives power loss).
 // Calibrate from Serial Monitor (115200, "Newline"):
@@ -16,6 +24,10 @@
 //   ecal 1413  -> TDS probe in a known EC solution (uS/cm at 25 C); saves the correction factor
 //   tank 40 5  -> water level: cm from sensor to the water when empty, then when full (tank 0 0 clears it)
 //   sonic -> test the ultrasonic sensor and say what is wrong with it
+//   refill 9 6 -> pump starts at 9 cm from the sensor and stops at 6 cm (saved)
+//   pump auto  -> automatic refill on (also clears a safety lock)
+//   pump off   -> automatic refill off (saved)
+//   pump test 3 -> run the pump for 3 s (1-10) to check the wiring
 //   show  -> print calibration
 //   reset -> back to defaults
 //
@@ -42,7 +54,20 @@ const int TEMP_PIN = 4;
 const int EC_PIN   = 32;
 const int TRIG_PIN = 5;
 const int ECHO_PIN = 18;
+const int PUMP_PIN = 26;   // XY-MOS TRIG/PWM: HIGH = pump on
 const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and EC every second
+
+// Automatic refill. Distances are cm from the ultrasonic sensor down to the water (bigger = less water),
+// the same scale the dashboard grades: under 5 Too full, 5-8 Good, 9-10 Low, 11+ Very low.
+const float DEFAULT_REFILL_START_CM = 9.0f;  // "Low" starts here
+const float DEFAULT_REFILL_STOP_CM  = 6.0f;  // inside "Good", with a margin before "Too full"
+const float MAX_SENSIBLE_CM = 50.0f;         // farther = the sensor sees a wall or the floor, not the water: never pump on it
+const unsigned long PUMP_START_CONFIRM_MS = 5000;          // low for 5 s in a row first (ripples, splashes)
+const unsigned long PUMP_MAX_RUN_MS       = 120000;        // longest single refill: longer = empty supply, blocked hose or dead pump
+const unsigned long PUMP_REST_MS          = 60000;         // after a refill, let the water settle before deciding again
+const unsigned long PUMP_PAUSE_MS         = 30UL * 60000;  // after a too-long run, wait 30 min before trying again
+const unsigned long PUMP_NO_LEVEL_STOP_MS = 5000;          // stop if the level reading is lost this long while pumping
+const int PUMP_MAX_TIMEOUTS = 3;                           // this many too-long runs in a row: stay off until 'pump auto'
 
 // Defaults for PH-4502C powered from 3V3 (about 1.43 V in neutral water)
 const float DEFAULT_PH7_V  = 1.43f;
@@ -54,6 +79,8 @@ float phSlope    = DEFAULT_SLOPE;
 float tempOffset = 0.0f;   // added to every DS18B20 reading
 float ecFactor   = 1.0f;   // EC correction from 'ecal'
 float tankEmpty  = 0, tankFull = 0;  // cm from sensor to water, from 'tank'
+float refillStart = DEFAULT_REFILL_START_CM, refillStop = DEFAULT_REFILL_STOP_CM;  // from 'refill'
+bool  pumpAuto    = true;                // from 'pump auto' / 'pump off'
 float lastTemp   = NAN;    // smoothed value
 float rawTemp    = NAN;    // last raw median
 
@@ -180,6 +207,87 @@ void loadCalibration() {
   ecFactor   = prefs.getFloat("eck", 1.0f);
   tankEmpty  = prefs.getFloat("tempty", 0);
   tankFull   = prefs.getFloat("tfull", 0);
+  refillStart = prefs.getFloat("rstart", DEFAULT_REFILL_START_CM);
+  refillStop  = prefs.getFloat("rstop", DEFAULT_REFILL_STOP_CM);
+  pumpAuto    = prefs.getBool("pauto", true);
+}
+
+// ---------- Automatic refill pump (XY-MOS on D26) ----------
+bool pumpOn = false;
+unsigned long pumpChanged = 0;   // millis() of the last on/off (0 = not since boot)
+unsigned long lowSince = 0;      // when the water was first seen low (0 = not low)
+unsigned long noLevelSince = 0;  // when the level reading was lost while pumping
+unsigned long pausedUntil = 0;   // after a too-long run (0 = not paused)
+unsigned long testUntil = 0;     // 'pump test' end time (0 = no test)
+int timeouts = 0;                // too-long runs in a row
+const char* pumpNote = "starting";
+
+void setPump(bool on, const char* why) {
+  if (on == pumpOn) return;
+  digitalWrite(PUMP_PIN, on ? HIGH : LOW);
+  pumpOn = on;
+  pumpChanged = millis();
+  Serial.printf("PUMP %s: %s\n", on ? "ON" : "OFF", why);
+}
+
+// Called once a second with the smoothed distance to the water (NAN = no reading)
+void updatePump(float dist, unsigned long now) {
+  if (testUntil) {
+    if ((long)(testUntil - now) > 0) { setPump(true, "test run"); pumpNote = "test run"; return; }
+    testUntil = 0;
+    setPump(false, "test finished");
+  }
+  if (!pumpAuto) {
+    setPump(false, "automatic refill is off");
+    if (timeouts < PUMP_MAX_TIMEOUTS) pumpNote = "off (send 'pump auto')";
+    return;
+  }
+  bool haveLevel = !isnan(dist) && dist <= MAX_SENSIBLE_CM;
+
+  if (pumpOn) {
+    if (!haveLevel) {
+      if (!noLevelSince) noLevelSince = now;
+      if (now - noLevelSince >= PUMP_NO_LEVEL_STOP_MS) { setPump(false, "lost the water level reading"); pumpNote = "stopped: no level reading"; }
+      return;
+    }
+    noLevelSince = 0;
+    if (dist <= refillStop) {
+      timeouts = 0;
+      setPump(false, "water is back at the optimal level");
+      pumpNote = "refilled";
+      return;
+    }
+    if (now - pumpChanged >= PUMP_MAX_RUN_MS) {
+      setPump(false, "ran 2 min without reaching the optimal level");
+      if (++timeouts >= PUMP_MAX_TIMEOUTS) {
+        pumpAuto = false;
+        prefs.putBool("pauto", false);
+        pumpNote = "LOCKED: check the supply, hose and pump, then send 'pump auto'";
+        Serial.println("Pump locked after 3 too-long runs. Check the water supply, hose and pump, then send 'pump auto'");
+      } else {
+        pausedUntil = now + PUMP_PAUSE_MS;
+        if (!pausedUntil) pausedUntil = 1;
+        pumpNote = "paused 30 min after a too-long run";
+      }
+    }
+    return;
+  }
+
+  // Pump is off: should it start?
+  noLevelSince = 0;
+  if (pausedUntil && (long)(pausedUntil - now) <= 0) pausedUntil = 0;  // pause is over
+  if (!haveLevel || dist < refillStart) {
+    lowSince = 0;
+    if (!pausedUntil) pumpNote = haveLevel ? "level ok" : "no level reading";
+    return;
+  }
+  if (pausedUntil) return;  // still paused after a too-long run
+  if (pumpChanged && now - pumpChanged < PUMP_REST_MS) { pumpNote = "low, letting the water settle"; return; }
+  if (!lowSince) lowSince = now;
+  if (now - lowSince < PUMP_START_CONFIRM_MS) { pumpNote = "low, confirming"; return; }
+  lowSince = 0;
+  setPump(true, "water level low");
+  pumpNote = "refilling";
 }
 
 // DS18B20 at 12-bit (0.0625 C steps) needs 750 ms per conversion, so it runs in the background:
@@ -201,6 +309,7 @@ bool readTemp(float& out) {
 
 void showCalibration() {
   Serial.printf("Calibration: pH7 = %.3f V, slope = %.3f pH/V, temp offset = %+.2f C, EC factor = %.3f, tank empty %.1f cm / full %.1f cm\n", ph7Voltage, phSlope, tempOffset, ecFactor, tankEmpty, tankFull);
+  Serial.printf("Refill pump (D26): %s, starts at %.1f cm, stops at %.1f cm\n", pumpAuto ? "automatic" : "OFF", refillStart, refillStop);
 }
 
 void handleSerial() {
@@ -221,6 +330,42 @@ void handleSerial() {
     return;
   }
   if (cmd == "sonic") { testSonic(); return; }
+  if (cmd.startsWith("refill ")) {
+    float s = 0, e = 0;
+    bool ok = sscanf(cmd.c_str(), "refill %f %f", &s, &e) == 2 && e >= 4 && s >= e + 2 && s <= MAX_SENSIBLE_CM;
+    if (!ok) { Serial.println("Use: refill <start cm> <stop cm>, e.g. refill 9 6 (start must be at least 2 cm bigger; stop 4 cm or more)"); return; }
+    refillStart = s;
+    refillStop = e;
+    prefs.putFloat("rstart", s);
+    prefs.putFloat("rstop", e);
+    showCalibration();
+    return;
+  }
+  if (cmd == "pump auto") {
+    pumpAuto = true;
+    timeouts = 0;
+    pausedUntil = 0;
+    prefs.putBool("pauto", true);
+    pumpNote = "level ok";
+    showCalibration();
+    return;
+  }
+  if (cmd == "pump off") {
+    pumpAuto = false;
+    testUntil = 0;
+    prefs.putBool("pauto", false);
+    setPump(false, "turned off from Serial");
+    showCalibration();
+    return;
+  }
+  if (cmd.startsWith("pump test")) {
+    int secs = cmd.length() > 10 ? cmd.substring(10).toInt() : 3;
+    secs = constrain(secs, 1, 10);
+    testUntil = millis() + secs * 1000UL;
+    if (!testUntil) testUntil = 1;
+    Serial.printf("Pump test: running %d s\n", secs);
+    return;
+  }
   if (cmd.startsWith("tank ")) {
     float e = 0, f = 0;
     bool ok = sscanf(cmd.c_str(), "tank %f %f", &e, &f) == 2 && ((e == 0 && f == 0) || (f >= 2 && e > f + 2 && e <= 400));
@@ -268,10 +413,15 @@ void handleSerial() {
     tempOffset = 0;
     ecFactor = 1.0f;
     tankEmpty = tankFull = 0;
+    refillStart = DEFAULT_REFILL_START_CM;
+    refillStop = DEFAULT_REFILL_STOP_CM;
+    pumpAuto = true;
+    timeouts = 0;
+    pausedUntil = 0;
     prefs.clear();
     Serial.println("Calibration reset");
   } else if (cmd != "show") {
-    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, ecal <uS/cm>, tank <empty> <full>, sonic, show, reset");
+    Serial.println("Commands: cal7, cal4, cal10, tref <C>, toff <C>, ecal <uS/cm>, tank <empty> <full>, sonic, refill <start> <stop>, pump auto, pump off, pump test <s>, show, reset");
     return;
   }
   showCalibration();
@@ -292,7 +442,8 @@ void connectWifi() {
 // Uploads run in the background on core 0 so a slow request never delays the next measurement.
 // One request takes about 0.9 s, so two uploaders share the queue to keep up with 1 reading/s.
 struct Sample { float v, ph, temp, ecV, ec, dist, level;  // dist/level: NAN = none
-                bool phOk, tempOk, ecOk; unsigned long at; };
+                bool phOk, tempOk, ecOk; unsigned long at;
+                bool pump; const char* pumpNote; };  // pumpNote always points at a fixed string literal
 const int UPLOADERS = 2;
 const unsigned long MAX_AGE_MS = 5000;  // the site stamps arrival time, so never send old readings as new
 QueueHandle_t samples;
@@ -322,6 +473,7 @@ void uploadTask(void* arg) {
     if (s.ecOk) body += ",\"ec\":" + String(s.ec, 2);
     if (!isnan(s.dist)) body += ",\"waterDistance\":" + String(s.dist, 1);
     if (!isnan(s.level)) body += ",\"waterLevel\":" + String(s.level, 0);
+    body += String(",\"pump\":") + (s.pump ? "true" : "false") + ",\"pumpNote\":\"" + s.pumpNote + "\"";
     body += "}";
     if (http.begin(client, url)) {
       http.addHeader("Content-Type", "application/json");
@@ -333,10 +485,13 @@ void uploadTask(void* arg) {
 }
 
 void setup() {
+  // Pump off first, before anything else, so it never runs while the board boots
+  pinMode(PUMP_PIN, OUTPUT);
+  digitalWrite(PUMP_PIN, LOW);
   Serial.begin(115200);
   Serial.setTimeout(50);
   delay(300);
-  Serial.println("\nHydroSense sensors: pH D35, temp D4, EC D32, water level D5/D18");
+  Serial.println("\nHydroSense sensors: pH D35, temp D4, EC D32, water level D5/D18, refill pump D26");
   analogSetPinAttenuation(PH_PIN, ADC_11db);
   analogSetPinAttenuation(EC_PIN, ADC_11db);
   pinMode(TRIG_PIN, OUTPUT);
@@ -394,14 +549,16 @@ void loop() {
   else if (++missed > 5) levelWindow.clear();  // a few lost echoes are normal (waves, splashes)
   float dist = levelWindow.n >= 3 ? levelWindow.median(5) : NAN;  // newest 5: follows a real change in ~3 s
   float level = !isnan(dist) && tankEmpty > tankFull ? constrain((tankEmpty - dist) / (tankEmpty - tankFull) * 100.0f, 0.0f, 100.0f) : NAN;
+  updatePump(dist, at);
 
-  Serial.printf("water=%s  ", isnan(dist) ? "no sensor" : (String(dist, 1) + " cm" + (isnan(level) ? "" : " " + String(level, 0) + "%")).c_str());
+  Serial.printf("water=%s  pump=%s (%s)  ", isnan(dist) ? "no sensor" : (String(dist, 1) + " cm" + (isnan(level) ? "" : " " + String(level, 0) + "%")).c_str(),
+                pumpOn ? "ON" : "off", pumpNote);
   Serial.printf("EC=%s (%.3f V)  ", ecOk ? String(ec, 2).c_str() : "no reading", ecRaw);
   Serial.printf("V=%.3f (raw %.3f)  pH=%.2f%s  temp=%s\n", v, raw, ph, phOk ? "" : " (check pH wiring)",
                 tempOk ? String(t, 2).c_str() : "no sensor");
 
   if (!phOk && !tempOk && !ecOk && isnan(dist)) return;
-  Sample s = { v, ph, t, ecV, ec, dist, level, phOk, tempOk, ecOk, at };
+  Sample s = { v, ph, t, ecV, ec, dist, level, phOk, tempOk, ecOk, at, pumpOn, pumpNote };
   if (xQueueSend(samples, &s, 0) != pdTRUE) {  // full (no Wi-Fi): drop the oldest reading
     Sample old;
     xQueueReceive(samples, &old, 0);

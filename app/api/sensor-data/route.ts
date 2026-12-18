@@ -6,7 +6,7 @@ import { memory, series, type Reading } from "../../lib/sensor-history";
 import { OFFLINE_AFTER_MS, checkSensorsOffline } from "../../lib/auto-alerts";
 
 // Live water readings from the ESP32 dev kit (pH on GPIO35, DS18B20 temp on GPIO4, TDS/EC on GPIO32, ultrasonic level on GPIO5/18).
-// POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance } (ec in mS/cm, level in %, distance in cm)
+// POST (ESP32): ?systemId=HS-XXXXXX&key=...  JSON { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump?, pumpNote? } (ec in mS/cm, level in %, distance in cm, pump true = running)
 // GET (dashboard): ?systemId=HS-XXXXXX  -> { latest, history }
 
 
@@ -53,17 +53,27 @@ export async function POST(request: Request) {
   const ecRow = { ec: num(body.ec, 0, 20), ec_voltage: num(body.ecVoltage, 0, 5) };
   const waterRow = { water_level: num(body.waterLevel, 0, 100), water_distance: num(body.waterDistance, 0, 600) };
   const hasWater = waterRow.water_distance !== null;
+  // Refill pump (XY-MOS): only firmware with a pump sends it
+  const pumpRow =
+    typeof body.pump === "boolean"
+      ? { pump: body.pump, pump_note: typeof body.pumpNote === "string" ? body.pumpNote.slice(0, 80) : null }
+      : null;
   if (row.ph === null && row.temp === null && ecRow.ec === null && !hasWater) return NextResponse.json({ error: "Send ph, temp, ec and/or waterDistance." }, { status: 400 });
 
   const sb = db();
   if (!sb) {
     const list = memory.get(systemId) ?? [];
-    list.push({ ...row, ...ecRow, ...waterRow, created_at: new Date().toISOString() });
+    list.push({ ...row, ...ecRow, ...waterRow, ...pumpRow, created_at: new Date().toISOString() });
     memory.set(systemId, list.slice(-500));
     return NextResponse.json({ ok: true });
   }
   // PGRST204 = a column doesn't exist yet (supabase/*.sql not run): still save the other readings
-  const attempts = [...(hasWater ? [{ ...row, ...ecRow, ...waterRow }] : []), { ...row, ...ecRow }, row];
+  const attempts = [
+    ...(pumpRow ? [{ ...row, ...ecRow, ...waterRow, ...pumpRow }] : []), // pump columns: supabase/pump.sql
+    ...(hasWater ? [{ ...row, ...ecRow, ...waterRow }] : []),
+    { ...row, ...ecRow },
+    row,
+  ];
   let error = null;
   for (const values of attempts) {
     ({ error } = await sb.from("sensor_readings").insert(values));

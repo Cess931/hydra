@@ -10,6 +10,8 @@ export type Reading = {
   ec_voltage?: number | null;
   water_level?: number | null; // missing until supabase/water-level.sql has been run
   water_distance?: number | null;
+  pump?: boolean | null; // refill pump running; missing until supabase/pump.sql has been run
+  pump_note?: string | null;
   created_at: string;
 };
 export const memory = new Map<string, Reading[]>(); // local dev without Supabase

@@ -103,9 +103,18 @@ type Telemetry = {
   waterDistance: number | null; // whole cm from the ultrasonic sensor down to the water
   phVoltage: number | null; // raw sensor signals, shown even when they are not a valid reading
   ecVoltage: number | null;
+  pump: boolean | null; // refill pump running (null = no pump reported)
+  pumpNote: string | null; // what the pump is doing, from the ESP32
 };
 
-const NO_READINGS: Telemetry = { pH: null, temp: null, ec: null, waterDistance: null, phVoltage: null, ecVoltage: null };
+const NO_READINGS: Telemetry = { pH: null, temp: null, ec: null, waterDistance: null, phVoltage: null, ecVoltage: null, pump: null, pumpNote: null };
+
+/** One line for the Water Level card, or undefined when this farm has no refill pump */
+function pumpLine(t: Telemetry) {
+  if (t.pump === null) return undefined;
+  return `Refill pump: ${t.pump ? "running" : "off"}${t.pumpNote ? ` · ${t.pumpNote}` : ""}`;
+}
+const pumpLocked = (t: Telemetry) => Boolean(t.pumpNote?.startsWith("LOCKED"));
 const OFFLINE_AFTER_MS = 60_000;
 
 /** Why there is no reading, from the raw voltage. The ESP32 reads ~0.14 V on a pin without a signal and ~3.1 V at its maximum. */
@@ -178,6 +187,17 @@ function buildAlerts(telemetry: Telemetry, liveSensors: boolean, lastUpdated: st
   if (telemetry.waterDistance !== null) {
     const w = waterGrade(telemetry.waterDistance);
     alerts.push({ id: 5, title: `Water level: ${w.label} (${telemetry.waterDistance} cm)`, desc: w.message, time: when, type: w.ok ? "success" : "warning" });
+  }
+  if (pumpLocked(telemetry)) {
+    alerts.push({
+      id: 6,
+      title: "Refill pump stopped for safety",
+      desc: "It ran 3 times without filling the tank. Check the water supply, hose and pump, then send 'pump auto' to the ESP32.",
+      time: when,
+      type: "warning",
+    });
+  } else if (telemetry.pump) {
+    alerts.push({ id: 6, title: "Refill pump is running", desc: "The water was low, so the pump is filling the tank back to the optimal level.", time: when, type: "success" });
   }
   return alerts;
 }
@@ -371,6 +391,8 @@ export default function App({
           waterDistance: latest.water_distance == null ? null : Math.round(latest.water_distance),
           phVoltage: latest.ph_voltage ?? null,
           ecVoltage: latest.ec_voltage ?? null,
+          pump: typeof latest.pump === "boolean" ? latest.pump : null,
+          pumpNote: latest.pump_note ?? null,
         });
       } catch {
         // a short network problem keeps the last reading, but never for longer than a minute
@@ -1200,6 +1222,7 @@ function HomeView({
           scale={WATER_SCALE}
           marker={telemetry.waterDistance !== null && telemetry.waterDistance <= MAX_TANK_CM ? telemetry.waterDistance : null}
           target="5–8 cm to water"
+          detail={pumpLine(telemetry)}
         />
       </div>
       </div>
