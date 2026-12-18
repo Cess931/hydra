@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Logo from "./logo";
 import KpiCard, { type Scale } from "./kpi-card";
+import PumpCard from "./pump-card";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
 import { TEMP_GRADES, tempGrade } from "./lib/temp-grade";
@@ -108,12 +109,6 @@ type Telemetry = {
 };
 
 const NO_READINGS: Telemetry = { pH: null, temp: null, ec: null, waterDistance: null, phVoltage: null, ecVoltage: null, pump: null, pumpNote: null };
-
-/** One line for the Water Level card, or undefined when this farm has no refill pump */
-function pumpLine(t: Telemetry) {
-  if (t.pump === null) return undefined;
-  return `Refill pump: ${t.pump ? "running" : "off"}${t.pumpNote ? ` · ${t.pumpNote}` : ""}`;
-}
 const pumpLocked = (t: Telemetry) => Boolean(t.pumpNote?.startsWith("LOCKED"));
 const OFFLINE_AFTER_MS = 60_000;
 
@@ -1222,10 +1217,12 @@ function HomeView({
           scale={WATER_SCALE}
           marker={telemetry.waterDistance !== null && telemetry.waterDistance <= MAX_TANK_CM ? telemetry.waterDistance : null}
           target="5–8 cm to water"
-          detail={pumpLine(telemetry)}
         />
       </div>
       </div>
+
+      {/* Refill pump (XY-MOS): live state from the ESP32 */}
+      <PumpCard live={liveSensors} pump={telemetry.pump} note={telemetry.pumpNote} distance={telemetry.waterDistance} />
 
       {/* Leaf Status (AI Analysis) Card */}
       <div
