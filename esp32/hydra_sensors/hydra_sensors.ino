@@ -10,7 +10,7 @@
 //                        OUT+ / OUT- -> pump + / pump -, with a diode across the pump (stripe to +)
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump, pumpNote } to the HydroSense site every 1 s.
 //
-// Automatic refill: when the water is 9 cm or more below the sensor ("Low" on the dashboard) for 5 s,
+// Automatic refill: when the water is 11 cm or more below the sensor ("Very low" on the dashboard) for 5 s,
 // the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm). Safety: it stops if the level
 // reading is lost, never runs longer than 2 min at a time, and after 3 too-long runs stays off until 'pump auto'.
 //
@@ -24,7 +24,7 @@
 //   ecal 1413  -> TDS probe in a known EC solution (uS/cm at 25 C); saves the correction factor
 //   tank 40 5  -> water level: cm from sensor to the water when empty, then when full (tank 0 0 clears it)
 //   sonic -> test the ultrasonic sensor and say what is wrong with it
-//   refill 9 6 -> pump starts at 9 cm from the sensor and stops at 6 cm (saved)
+//   refill 11 6 -> pump starts at 11 cm from the sensor and stops at 6 cm (saved)
 //   pump auto  -> automatic refill on (also clears a safety lock)
 //   pump off   -> automatic refill off (saved)
 //   pump test 3 -> run the pump for 3 s (1-10) to check the wiring
@@ -59,7 +59,7 @@ const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and 
 
 // Automatic refill. Distances are cm from the ultrasonic sensor down to the water (bigger = less water),
 // the same scale the dashboard grades: under 5 Too full, 5-8 Good, 9-10 Low, 11+ Very low.
-const float DEFAULT_REFILL_START_CM = 9.0f;  // "Low" starts here
+const float DEFAULT_REFILL_START_CM = 11.0f; // "Very low" starts here: the pump waits until the water is really low
 const float DEFAULT_REFILL_STOP_CM  = 6.0f;  // inside "Good", with a margin before "Too full"
 const float MAX_SENSIBLE_CM = 50.0f;         // farther = the sensor sees a wall or the floor, not the water: never pump on it
 const unsigned long PUMP_START_CONFIRM_MS = 5000;          // low for 5 s in a row first (ripples, splashes)
@@ -333,7 +333,7 @@ void handleSerial() {
   if (cmd.startsWith("refill ")) {
     float s = 0, e = 0;
     bool ok = sscanf(cmd.c_str(), "refill %f %f", &s, &e) == 2 && e >= 4 && s >= e + 2 && s <= MAX_SENSIBLE_CM;
-    if (!ok) { Serial.println("Use: refill <start cm> <stop cm>, e.g. refill 9 6 (start must be at least 2 cm bigger; stop 4 cm or more)"); return; }
+    if (!ok) { Serial.println("Use: refill <start cm> <stop cm>, e.g. refill 11 6 (start must be at least 2 cm bigger; stop 4 cm or more)"); return; }
     refillStart = s;
     refillStop = e;
     prefs.putFloat("rstart", s);
