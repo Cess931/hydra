@@ -15,6 +15,7 @@ import { LEVELS, type LeafLevel } from "./lib/leaf-analysis";
 import SavedSnapshots from "./saved-snapshots";
 import ReportsView from "./reports-view";
 import { NotifyButton, type NotifyDraft } from "./admin-notify";
+import { useAnnounceOnline } from "./lib/presence";
 import hydroponicBackground from "../Hydroponic.png";
 import {
   ResponsiveContainer,
@@ -282,6 +283,9 @@ export default function App({
   const [analyticsSubTab, setAnalyticsSubTab] = useState<AnalyticsSubTab>(
     saved?.subTab ?? "overview",
   );
+
+  // Shows this farmer as online on the admin Overview (never from the admin's Farm View)
+  useAnnounceOnline(adminView ? null : currentUser?.systemId ?? null);
 
   // Real-time telemetry state
   const [telemetry, setTelemetry] = useState<Telemetry>(NO_READINGS);

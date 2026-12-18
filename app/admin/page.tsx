@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import Logo from "../logo";
+import { useFarmersOnline } from "../lib/presence";
 import {
+  Activity,
   ArrowLeft,
   Eye,
   CheckCircle2,
@@ -454,7 +456,24 @@ function Overview({ clients, log, go }: { clients: Client[]; log: LogEntry[]; go
   const failed = log.length - delivered;
   const todayLog = log.filter((e) => new Date(e.sentAt).toDateString() === todayStr);
   const todayFailed = todayLog.filter((e) => e.status === "failed").length;
-  const cameras = clients.filter((c) => c.cameraKey).length;
+  const onlineIds = useFarmersOnline();
+  const onlineNow = onlineIds ? clients.filter((c) => onlineIds.has(c.systemId)) : [];
+
+  // ESP32 sensors: same 2-minute rule as the "Sensors offline" alert, refreshed every 30 s
+  const [sensors, setSensors] = useState<{ systemId: string; lastSeen: number | null; online: boolean }[] | null>(null);
+  useEffect(() => {
+    const pull = () =>
+      fetch("/api/admin/sensors-status")
+        .then((r) => r.json())
+        .then((d) => d.sensors && setSensors(d.sensors))
+        .catch(() => {});
+    pull();
+    const timer = setInterval(pull, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const nameOf = (id: string) => clients.find((c) => c.systemId === id)?.name.split(" ")[0] ?? id;
+  const sensorsOffline = sensors?.filter((s) => !s.online) ?? [];
+  const sensorsOnline = (sensors?.length ?? 0) - sensorsOffline.length;
   const lastFailure = log.find((e) => e.status === "failed");
 
   const stats: { label: string; value: string | number; hint: React.ReactNode; icon: React.ReactNode; tint: string; onClick: () => void }[] = [
@@ -467,20 +486,37 @@ function Overview({ clients, log, go }: { clients: Client[]; log: LogEntry[]; go
       onClick: () => go("badges"),
     },
     {
-      label: "Cameras linked",
-      value: `${cameras} / ${clients.length}`,
-      hint: cameras === clients.length ? "Every farmer has a camera key" : `${clients.length - cameras} farmer(s) still need a camera`,
-      icon: <Video className="w-5 h-5" />,
+      label: "Farmers online",
+      value: onlineIds ? `${onlineNow.length} / ${clients.length}` : "…",
+      hint: !onlineIds
+        ? "Checking who is online..."
+        : onlineNow.length === 0
+          ? "No farmer has the dashboard open"
+          : `Now: ${onlineNow.map((c) => c.name.split(" ")[0]).join(", ")}`,
+      icon: <span className={`w-2.5 h-2.5 rounded-full ${onlineNow.length ? "bg-emerald-500 animate-pulse" : "bg-slate-300"}`} />,
       tint: "bg-emerald-50 text-emerald-600",
-      onClick: () => go("cameras"),
+      onClick: () => go("badges"),
     },
     {
-      label: "Alerts delivered",
-      value: `${delivered} / ${log.length}`,
-      hint: failed > 0 ? <span className="text-red-600 font-medium">{failed} failed to send</span> : "Every email and SMS alert went through",
-      icon: <Mail className="w-5 h-5" />,
-      tint: failed > 0 ? "bg-red-50 text-red-600" : "bg-violet-50 text-violet-600",
-      onClick: () => go("alerts"),
+      label: "Sensors online",
+      value: sensors ? `${sensorsOnline} / ${sensors.length}` : "…",
+      hint: !sensors ? (
+        "Checking the sensors..."
+      ) : sensors.length === 0 ? (
+        "No farm has ESP32 sensors yet"
+      ) : sensorsOffline.length === 0 ? (
+        "Every farm's sensors are reporting"
+      ) : (
+        <span className="text-red-600 font-medium">
+          Offline:{" "}
+          {sensorsOffline
+            .map((s) => `${nameOf(s.systemId)} (${s.lastSeen ? `last reading ${timeAgo(s.lastSeen)}` : "never sent"})`)
+            .join(", ")}
+        </span>
+      ),
+      icon: <Activity className="w-5 h-5" />,
+      tint: sensorsOffline.length ? "bg-red-50 text-red-600" : "bg-violet-50 text-violet-600",
+      onClick: () => go("cameras"),
     },
     {
       label: "Alerts today",
