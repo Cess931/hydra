@@ -10,23 +10,24 @@
 //                        OUT+ / OUT- -> pump + / pump -, with a diode across the pump (stripe to +)
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump, pumpNote } to the HydroSense site every 1 s.
 //
-// Automatic refill: every time the water is 11 cm or more below the sensor ("Very low" on the dashboard) for 3 s,
-// the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm), however long that takes while the
-// water keeps rising. Safety: it stops if the level reading is lost for 15 s, if the water doesn't rise 1 cm in
-// 90 s (empty supply or blocked hose; then rests 1 min), or after 15 min. After 3 failed refills in a row it
-// stays off until 'pump auto' or a restart.
+// Automatic refill: every time the water is Low, Very low or Out of range (9 cm or more below the sensor on the
+// dashboard) for 3 s, the pump runs until the water is back to 6 cm (inside "Good", 5-8 cm), however long that
+// takes while the water keeps rising. Safety: it stops if the sensor gives no reading at all for 15 s, if the
+// water doesn't rise 1 cm in 90 s (empty supply, blocked hose, or a wrong reading such as the sensor seeing the
+// floor; then rests 1 min), or after 15 min. After 3 failed refills in a row it stays off until 'pump auto' or a restart.
 //
 // Calibration is stored in the ESP32 flash (survives power loss).
 // Calibrate from Serial Monitor (115200, "Newline"):
 //   cal7  -> probe in pH 7 buffer, saves current voltage as pH 7
-//   cal4  -> probe in pH 4 buffer, saves slope from pH 7 and pH 4 points
-//   cal10 -> probe in pH 10 buffer, same as cal4 but with pH 10
+//   cal4  -> probe in pH 4 buffer, saves the acid-side slope (below pH 7)
+//   cal10 -> probe in pH 10 buffer, saves the alkaline-side slope (above pH 7)
+//            Do cal7 first. With only cal4 (or only cal10) that one slope is used on both sides.
 //   tref 24.8 -> water temp from a trusted thermometer; saves the offset
 //   toff 0    -> set the temperature offset directly (e.g. toff -0.3)
 //   ecal 1413  -> TDS probe in a known EC solution (uS/cm at 25 C); saves the correction factor
 //   tank 40 5  -> water level: cm from sensor to the water when empty, then when full (tank 0 0 clears it)
 //   sonic -> test the ultrasonic sensor and say what is wrong with it
-//   refill 11 6 -> pump starts at 11 cm from the sensor and stops at 6 cm (saved)
+//   refill 9 6 -> pump starts at 9 cm from the sensor and stops at 6 cm (saved)
 //   pump auto  -> automatic refill on (also clears a safety lock)
 //   pump off   -> automatic refill off (saved)
 //   pump test 3 -> run the pump for 3 s (1-10) to check the wiring
@@ -61,9 +62,10 @@ const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and 
 
 // Automatic refill. Distances are cm from the ultrasonic sensor down to the water (bigger = less water),
 // the same scale the dashboard grades: under 5 Too full, 5-8 Good, 9-10 Low, 11+ Very low.
-const float DEFAULT_REFILL_START_CM = 11.0f; // "Very low" starts here: the pump waits until the water is really low
+const float DEFAULT_REFILL_START_CM = 8.5f;  // "Low" starts here (the dashboard rounds 8.5 up to 9 cm)
 const float DEFAULT_REFILL_STOP_CM  = 6.0f;  // inside "Good", with a margin before "Too full"
-const float MAX_SENSIBLE_CM = 50.0f;         // farther = the sensor sees a wall or the floor, not the water: never pump on it
+const float MAX_SENSIBLE_CM = 50.0f;         // farther = "Out of range" on the dashboard. The pump still refills;
+                                             // if the reading is wrong (sensor sees the floor), the no-rise check stops it
 const unsigned long PUMP_START_CONFIRM_MS = 3000;          // low for 3 s in a row first, so one splash doesn't start it
 const unsigned long PUMP_NO_RISE_MS       = 90000;         // water not rising 1 cm in 90 s = empty supply, blocked hose or dead pump
 const float         PUMP_RISE_CM          = 1.0f;
@@ -78,7 +80,8 @@ const float DEFAULT_SLOPE  = -5.70f;  // pH change per volt
 
 Preferences prefs;
 float ph7Voltage = DEFAULT_PH7_V;
-float phSlope    = DEFAULT_SLOPE;
+float slopeAcid  = DEFAULT_SLOPE;  // pH per volt below pH 7 (from cal4)
+float slopeBase  = DEFAULT_SLOPE;  // pH per volt above pH 7 (from cal10)
 float tempOffset = 0.0f;   // added to every DS18B20 reading
 float ecFactor   = 1.0f;   // EC correction from 'ecal'
 float tankEmpty  = 0, tankFull = 0;  // cm from sensor to water, from 'tank'
@@ -186,10 +189,11 @@ bool ecVoltageOk(float v) { return v > 0.17f && v < 2.45f; }
 
 
 // pH electrode slope follows the Nernst equation: -59.16 mV/pH at 25 C, scaled by absolute temperature.
-// phSlope is calibrated at 25 C; correct it for the real water temperature from the DS18B20.
+// The slopes are calibrated at 25 C; correct them for the real water temperature from the DS18B20.
+// Acid water gives a higher voltage than pH 7 on this board, so v > ph7Voltage uses the acid-side slope.
 float toPh(float v, float tempC) {
   float t = isnan(tempC) ? 25.0f : constrain(tempC, 0.0f, 60.0f);
-  float slope = phSlope * (298.15f / (t + 273.15f));
+  float slope = (v > ph7Voltage ? slopeAcid : slopeBase) * (298.15f / (t + 273.15f));
   return constrain(7.0f + (v - ph7Voltage) * slope, 0.0f, 14.0f);
 }
 
@@ -205,12 +209,14 @@ float smoothPhVoltage(float v) {
 void loadCalibration() {
   prefs.begin("hydra", false);
   ph7Voltage = prefs.getFloat("ph7v", DEFAULT_PH7_V);
-  phSlope    = prefs.getFloat("slope", DEFAULT_SLOPE);
+  float oldSlope = prefs.getFloat("slope", DEFAULT_SLOPE);  // single slope saved by older firmware
+  slopeAcid  = prefs.getFloat("slopeA", oldSlope);
+  slopeBase  = prefs.getFloat("slopeB", oldSlope);
   tempOffset = prefs.getFloat("toff", 0.0f);
   ecFactor   = prefs.getFloat("eck", 1.0f);
   tankEmpty  = prefs.getFloat("tempty", 0);
   tankFull   = prefs.getFloat("tfull", 0);
-  refillStart = prefs.getFloat("rstart", DEFAULT_REFILL_START_CM);
+  refillStart = prefs.getFloat("rstart2", DEFAULT_REFILL_START_CM);
   refillStop  = prefs.getFloat("rstop", DEFAULT_REFILL_STOP_CM);
   pumpAuto    = prefs.getBool("pauto2", true);
 }
@@ -247,7 +253,7 @@ void updatePump(float dist, unsigned long now) {
     if (timeouts < PUMP_MAX_TIMEOUTS) pumpNote = "off (send 'pump auto')";
     return;
   }
-  bool haveLevel = !isnan(dist) && dist <= MAX_SENSIBLE_CM;
+  bool haveLevel = !isnan(dist);  // any echo counts, Out of range (over 50 cm) included: only no echo at all is "no reading"
 
   if (pumpOn) {
     if (!haveLevel) {
@@ -317,7 +323,7 @@ bool readTemp(float& out) {
 }
 
 void showCalibration() {
-  Serial.printf("Calibration: pH7 = %.3f V, slope = %.3f pH/V, temp offset = %+.2f C, EC factor = %.3f, tank empty %.1f cm / full %.1f cm\n", ph7Voltage, phSlope, tempOffset, ecFactor, tankEmpty, tankFull);
+  Serial.printf("Calibration: pH7 = %.3f V, slope acid %.3f / alkaline %.3f pH/V, temp offset = %+.2f C, EC factor = %.3f, tank empty %.1f cm / full %.1f cm\n", ph7Voltage, slopeAcid, slopeBase, tempOffset, ecFactor, tankEmpty, tankFull);
   Serial.printf("Refill pump (D26): %s, starts at %.1f cm, stops at %.1f cm\n", pumpAuto ? "automatic" : "OFF", refillStart, refillStop);
 }
 
@@ -342,10 +348,10 @@ void handleSerial() {
   if (cmd.startsWith("refill ")) {
     float s = 0, e = 0;
     bool ok = sscanf(cmd.c_str(), "refill %f %f", &s, &e) == 2 && e >= 4 && s >= e + 2 && s <= MAX_SENSIBLE_CM;
-    if (!ok) { Serial.println("Use: refill <start cm> <stop cm>, e.g. refill 11 6 (start must be at least 2 cm bigger; stop 4 cm or more)"); return; }
+    if (!ok) { Serial.println("Use: refill <start cm> <stop cm>, e.g. refill 9 6 (start must be at least 2 cm bigger; stop 4 cm or more)"); return; }
     refillStart = s;
     refillStop = e;
-    prefs.putFloat("rstart", s);
+    prefs.putFloat("rstart2", s);
     prefs.putFloat("rstop", e);
     showCalibration();
     return;
@@ -413,12 +419,22 @@ void handleSerial() {
   } else if (cmd == "cal4" || cmd == "cal10") {
     float target = cmd == "cal4" ? 4.0f : 10.0f;
     if (fabs(v - ph7Voltage) < 0.05f) { Serial.println("Voltage too close to pH 7 point - is the probe in the buffer?"); return; }
-    phSlope = (target - 7.0f) / (v - ph7Voltage);
-    prefs.putFloat("slope", phSlope);
-    Serial.printf("Saved pH %.0f at %.3f V\n", target, v);
+    float slope = (target - 7.0f) / (v - ph7Voltage);
+    // A healthy probe gives about 59 mV per pH unit, i.e. roughly -17 pH/V on the electrode. The PH-4502C
+    // amplifies that by about 3, so -3 to -10 pH/V is the believable range. Outside it: wrong buffer or a worn probe.
+    if (slope > -3.0f || slope < -10.0f) {
+      Serial.printf("Slope %.2f pH/V is not believable - check the buffer is pH %.0f, rinse the probe, redo cal7 then this\n", slope, target);
+      return;
+    }
+    bool acid = target < 7.0f;
+    bool otherSaved = prefs.isKey(acid ? "slopeB" : "slopeA");
+    if (acid) { slopeAcid = slope; prefs.putFloat("slopeA", slope); if (!otherSaved) slopeBase = slope; }
+    else      { slopeBase = slope; prefs.putFloat("slopeB", slope); if (!otherSaved) slopeAcid = slope; }
+    Serial.printf("Saved pH %.0f at %.3f V (%s slope %.3f pH/V)%s\n", target, v, acid ? "acid" : "alkaline", slope,
+                  otherSaved ? "" : " - also used for the other side until you calibrate it");
   } else if (cmd == "reset") {
     ph7Voltage = DEFAULT_PH7_V;
-    phSlope = DEFAULT_SLOPE;
+    slopeAcid = slopeBase = DEFAULT_SLOPE;
     tempOffset = 0;
     ecFactor = 1.0f;
     tankEmpty = tankFull = 0;
@@ -577,15 +593,34 @@ void loop() {
   bool tempOk = tempCount && readTemp(t);
   if (!tempOk && hadPending) tempCount = 0;  // sensor stopped answering: retry detection next loop
 
+  // A bad sample (wire wobble, 0.14 V floor) is skipped and the last good value is held for up to
+  // SENSOR_HOLD_S seconds, so the averages are not thrown away every time a contact flickers.
+  // Only a longer loss reports "no reading" and starts the averages again.
+  const int SENSOR_HOLD_S = 10;
+  static int phMissed = 0, ecMissed = 0;
+
   float raw = readPhVoltage();
-  bool phOk = raw > 0.17f && raw < 3.05f;  // 0.14 = no signal (the ESP32 reads no lower), 3.1 = input over range
-  if (phOk) phWindow.add(raw); else { phWindow.clear(); smoothV = NAN; }
-  float v  = phOk ? smoothPhVoltage(phWindow.median(7)) : raw;
+  bool phGood = raw > 0.17f && raw < 3.05f;  // 0.14 = no signal (the ESP32 reads no lower), 3.1 = input over range
+  if (phGood) { phWindow.add(raw); phMissed = 0; }
+  else if (++phMissed > SENSOR_HOLD_S) { phWindow.clear(); smoothV = NAN; }
+  bool phOk = phWindow.n > 0 && (phGood || !isnan(smoothV));
+  float v  = phOk ? (phGood ? smoothPhVoltage(phWindow.median(7)) : smoothV) : raw;
   float ph = toPh(v, tempOk ? t : NAN);
 
+  // The pH board's offset trimmer sets about 1.43 V at pH 7 (3V3 supply). Hydroponic water (pH 5-7) sits near
+  // 1.4-1.8 V. A steady reading near the ends means the trimmer is off or the probe is unplugged.
+  static unsigned long phWarnAt = 0;
+  if (phOk && phWindow.n == 15 && (v < 0.5f || v > 2.8f) && at - phWarnAt > 30000) {
+    phWarnAt = at;
+    Serial.printf("pH board output %.2f V is outside its normal range: check the probe is locked in the BNC socket, then do the "
+                  "short test (unplug probe, short the BNC centre to its shell) and turn the trimmer nearest the socket until it reads about 1.43 V\n", v);
+  }
+
   float ecRaw = readVolts(EC_PIN, 50);  // 0.1 s = whole cycles of 50 and 60 Hz mains hum
-  bool ecOk = ecVoltageOk(ecRaw);
-  if (ecOk) ecWindow.add(ecRaw); else ecWindow.clear();
+  bool ecGood = ecVoltageOk(ecRaw);
+  if (ecGood) { ecWindow.add(ecRaw); ecMissed = 0; }
+  else if (++ecMissed > SENSOR_HOLD_S) ecWindow.clear();
+  bool ecOk = ecWindow.n > 0;
   float ecV = ecOk ? ecWindow.median(15) : ecRaw;
   float ec = toEc(ecV, tempOk ? t : NAN) * ecFactor / 1000.0f;  // mS/cm
 
@@ -599,8 +634,8 @@ void loop() {
 
   Serial.printf("water=%s  pump=%s (%s)  ", isnan(dist) ? "no sensor" : (String(dist, 1) + " cm" + (isnan(level) ? "" : " " + String(level, 0) + "%")).c_str(),
                 pumpOn ? "ON" : "off", pumpNote);
-  Serial.printf("EC=%s (%.3f V)  ", ecOk ? String(ec, 2).c_str() : "no reading", ecRaw);
-  Serial.printf("V=%.3f (raw %.3f)  pH=%.2f%s  temp=%s\n", v, raw, ph, phOk ? "" : " (check pH wiring)",
+  Serial.printf("EC=%s (%.3f V)%s  ", ecOk ? String(ec, 2).c_str() : "no reading", ecRaw, ecOk && !ecGood ? " (holding: EC wire flickered)" : "");
+  Serial.printf("V=%.3f (raw %.3f)  pH=%.2f%s  temp=%s\n", v, raw, ph, !phOk ? " (check pH wiring)" : !phGood ? " (holding: pH wire flickered)" : "",
                 tempOk ? String(t, 2).c_str() : "no sensor");
 
   if (!phOk && !tempOk && !ecOk && isnan(dist)) return;
