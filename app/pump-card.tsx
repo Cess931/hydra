@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Clock, Power, WifiOff } from "lucide-react
 
 // Refill pump (XY-MOS on D26): the ESP32 sends pump on/off and a note saying why, every second.
 // These match the firmware's refill rule in esp32/hydra_sensors/hydra_sensors.ino for the 8 in tank
-// (it starts at 7.5 cm, which the dashboard shows rounded as 8 cm, and stops at 4 cm).
+// (it starts at 5.5 cm, which the dashboard shows rounded as 6 cm, and stops at 3.5 cm).
 const START_CM = 8;
 const STOP_CM = 4;
 

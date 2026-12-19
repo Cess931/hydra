@@ -10,8 +10,8 @@
 //                        OUT+ / OUT- -> pump + / pump -, with a diode across the pump (stripe to +)
 // Sends { ph, temp, ec, phVoltage, ecVoltage, waterLevel, waterDistance, pump, pumpNote } to the HydroSense site every 1 s.
 //
-// Automatic refill: every time the water is Low, Very low or Out of range (7.5 cm or more below the sensor on the
-// dashboard) for 3 s, the pump runs until the water is back to 4 cm (full, ~6.4 in in the 8 in tank), however long that
+// Automatic refill: every time the water is Low, Very low or Out of range (5.5 cm or more below the sensor on the
+// dashboard) for 3 s, the pump runs until the water is back to 3.5 cm (inside Good, 3-5 cm), however long that
 // takes while the water keeps rising. Safety: it stops if the sensor gives no reading at all for 15 s, if the
 // water doesn't rise 1 cm in 90 s (empty supply, blocked hose, or a wrong reading such as the sensor seeing the
 // floor; then rests 1 min), or after 15 min. After 3 failed refills in a row it stays off until 'pump auto' or a restart.
@@ -27,7 +27,7 @@
 //   ecal 1413  -> TDS probe in a known EC solution (uS/cm at 25 C); saves the correction factor
 //   tank 40 5  -> water level: cm from sensor to the water when empty, then when full (tank 0 0 clears it)
 //   sonic -> test the ultrasonic sensor and say what is wrong with it
-//   refill 7.5 4 -> pump starts at 7.5 cm from the sensor and stops at 4 cm (saved)
+//   refill 5.5 3.5 -> pump starts at 5.5 cm from the sensor and stops at 3.5 cm (saved)
 //   pump auto  -> automatic refill on (also clears a safety lock)
 //   pump off   -> automatic refill off (saved)
 //   pump test 3 -> run the pump for 3 s (1-10) to check the wiring
@@ -61,12 +61,12 @@ const int PUMP_PIN = 26;   // XY-MOS TRIG/PWM: HIGH = pump on
 const unsigned long SEND_EVERY_MS = 1000;  // read + upload pH, temperature and EC every second
 
 // Automatic refill. Distances are cm from the ultrasonic sensor down to the water (bigger = less water),
-// the same scale the dashboard grades: under 4 Too full, 4-7 Good, 8-10 Low, 11+ Very low.
+// the same scale the dashboard grades: under 3 Too full, 3-5 Good, 6-8 Low, 9+ Very low.
 // Tank: 8 in (20.32 cm) tall, sensor at the rim pointing down; water may go up to 6.5-7 in (2.5-3.8 cm from the
-// sensor), but the HC-SR04 can't read reliably closer than ~3 cm, so "full" is 4 cm (~6.4 in of water).
+// sensor). Good is 3-5 cm (chosen by the farm); the HC-SR04 can't read reliably closer than ~3 cm, so it stops at 3.5 cm.
 const float TANK_HEIGHT_CM          = 20.32f; // water depth = TANK_HEIGHT_CM - distance
-const float DEFAULT_REFILL_START_CM = 7.5f;   // "Low" starts here (the dashboard rounds 7.5 up to 8 cm)
-const float DEFAULT_REFILL_STOP_CM  = 4.0f;   // full: ~6.4 in of water, just under the 6.5-7 in max line
+const float DEFAULT_REFILL_START_CM = 5.5f;   // "Low" starts here (the dashboard rounds 5.5 up to 6 cm)
+const float DEFAULT_REFILL_STOP_CM  = 3.5f;   // inside Good (3-5 cm), ~6.6 in of water, clear of the sensor's ~3 cm blind zone
 const float MAX_SENSIBLE_CM = 22.0f;          // farther than the tank floor = "Out of range" on the dashboard. The pump still refills;
                                              // if the reading is wrong (sensor sees the floor), the no-rise check stops it
 const unsigned long PUMP_START_CONFIRM_MS = 3000;          // low for 3 s in a row first, so one splash doesn't start it
@@ -219,8 +219,8 @@ void loadCalibration() {
   ecFactor   = prefs.getFloat("eck", 1.0f);
   tankEmpty  = prefs.getFloat("tempty", 0);
   tankFull   = prefs.getFloat("tfull", 0);
-  refillStart = prefs.getFloat("rstart3", DEFAULT_REFILL_START_CM);
-  refillStop  = prefs.getFloat("rstop3", DEFAULT_REFILL_STOP_CM);
+  refillStart = prefs.getFloat("rstart4", DEFAULT_REFILL_START_CM);
+  refillStop  = prefs.getFloat("rstop4", DEFAULT_REFILL_STOP_CM);
   pumpAuto    = prefs.getBool("pauto2", true);
 }
 
@@ -350,12 +350,12 @@ void handleSerial() {
   if (cmd == "sonic") { testSonic(); return; }
   if (cmd.startsWith("refill ")) {
     float s = 0, e = 0;
-    bool ok = sscanf(cmd.c_str(), "refill %f %f", &s, &e) == 2 && e >= 4 && s >= e + 2 && s <= MAX_SENSIBLE_CM;
+    bool ok = sscanf(cmd.c_str(), "refill %f %f", &s, &e) == 2 && e >= 3 && s >= e + 1.5f && s <= MAX_SENSIBLE_CM;
     if (!ok) { Serial.println("Use: refill <start cm> <stop cm>, e.g. refill 9 6 (start must be at least 2 cm bigger; stop 4 cm or more)"); return; }
     refillStart = s;
     refillStop = e;
-    prefs.putFloat("rstart3", s);
-    prefs.putFloat("rstop3", e);
+    prefs.putFloat("rstart4", s);
+    prefs.putFloat("rstop4", e);
     showCalibration();
     return;
   }
