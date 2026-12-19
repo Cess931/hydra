@@ -3,8 +3,6 @@ import Image from "next/image";
 import Link from "next/link";
 import Logo from "./logo";
 import KpiCard, { type Scale } from "./kpi-card";
-import { DemoBanner, setDemoMode, useDemoMode } from "./demo-mode";
-import { demoReading, demoSeries } from "./lib/demo-data";
 import PumpCard from "./pump-card";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
@@ -307,8 +305,6 @@ export default function App({
 
   // Real-time telemetry state
   const [telemetry, setTelemetry] = useState<Telemetry>(NO_READINGS);
-  // Demo mode: sample readings, labelled "Demo data" on screen (never saved, never sent, no alerts by email/SMS)
-  const demo = useDemoMode();
 
   // Remember where the user is (never in Farm View: it would replace a farmer's session in this browser)
   useEffect(() => {
@@ -341,17 +337,8 @@ export default function App({
     const pull = async () => {
       try {
         const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&hours=24`, { cache: "no-store" });
-        let { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] };
-        if (stop) return;
-        // Demo mode: pH and EC come from sample data; temperature and water level stay real
-        if (demo) {
-          const base = series?.length ? series : demoSeries().map((p) => ({ ...p, temp: null, water: null }));
-          series = base.map((p) => {
-            const d = demoReading(Date.parse(p.t));
-            return { ...p, ph: d.pH, ec: d.ec };
-          });
-        }
-        if (!series) return;
+        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] };
+        if (stop || !series) return;
         setTrendsLive(series.length > 0);
         setChartData(
           series.map((p) => ({
@@ -374,7 +361,7 @@ export default function App({
       setChartData([]); // never show one farmer's history to the next
       setTrendsLive(false);
     };
-  }, [currentUser, demo]);
+  }, [currentUser]);
 
   // Real sensors (ESP32 dev kit). Offline, or a sensor without a signal = null, shown as "--"
   const [liveSensors, setLiveSensors] = useState(false);
@@ -400,25 +387,21 @@ export default function App({
         if (!latest || age >= OFFLINE_AFTER_MS) return goOffline();
         lastFresh = Date.now(); // this device's clock, only compared with itself
         setLiveSensors(true);
-        // Demo mode: pH and EC are sample readings (badged "Demo data"); temperature, water level and pump stay real
-        const sample = demo ? demoReading() : null;
-        const ph: number | null = sample ? sample.pH : latest.ph ?? null;
-        const ec: number | null = sample ? sample.ec : latest.ec ?? null;
         setTelemetry({
-          pH: ph,
+          pH: latest.ph ?? null,
           temp: latest.temp ?? null,
-          ec,
+          ec: latest.ec ?? null,
           waterDistance: latest.water_distance == null ? null : Math.round(latest.water_distance),
-          phVoltage: sample ? null : latest.ph_voltage ?? null,
-          ecVoltage: sample ? null : latest.ec_voltage ?? null,
+          phVoltage: latest.ph_voltage ?? null,
+          ecVoltage: latest.ec_voltage ?? null,
           pump: typeof latest.pump === "boolean" ? latest.pump : null,
           pumpNote: latest.pump_note ?? null,
         });
         setLivePoint({
           time: "Now",
-          pH: ph ?? NaN,
+          pH: latest.ph ?? NaN,
           temp: latest.temp ?? NaN,
-          EC: ec ?? NaN,
+          EC: latest.ec ?? NaN,
           water: latest.water_distance ?? NaN,
         });
       } catch {
@@ -434,7 +417,7 @@ export default function App({
       goOffline();
       setLastUpdated("No data yet");
     };
-  }, [currentUser, demo]);
+  }, [currentUser]);
 
   // Auth Submit Handlers
   const handleLoginSuccess = (userData: UserData, startTab: DashboardTab = "home") => {
@@ -496,15 +479,6 @@ export default function App({
             </div>
           </div>
           <span className="justify-self-end flex items-center gap-2">
-            {demo && (
-            <span
-              title="Demo mode: pH and EC are sample readings; temperature and water level are live"
-              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
-            >
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              pH &amp; EC: demo
-            </span>
-            )}
             <span
               title={liveSensors ? "Live readings from your ESP32 sensors" : "Sensors offline - no readings"}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f] lg:bg-[#7cb342]/15 lg:text-[#4f7f25]" : "bg-white/10 text-white/60 lg:bg-stone-100 lg:text-stone-500"}`}
@@ -518,7 +492,6 @@ export default function App({
 
         {/* Content Views */}
         <main className="flex-1 px-4 py-3 lg:px-10 lg:py-8 w-full lg:max-w-6xl lg:mx-auto overflow-y-auto">
-          <DemoBanner />
           {adminView && activeTab !== "reports" && (
             <AdminTabBar tab={activeTab} user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} />
           )}
@@ -1163,7 +1136,6 @@ function HomeView({
   onOpenSettings: () => void;
   onOpenAlerts: () => void;
 }) {
-  const demo = useDemoMode(); // pH and EC cards show the "Demo data" badge
   const phStatus = telemetry.pH === null ? null : readingStatus("pH", telemetry.pH);
   const tempStatus = telemetry.temp === null ? null : readingStatus("temp", telemetry.temp);
   const ec = telemetry.ec === null ? null : ecGrade(telemetry.ec);
@@ -1231,7 +1203,6 @@ function HomeView({
           status={phStatus ? { label: phStatus.label, tip: phStatus.tip, badge: badgeClass(phStatus.tone) } : noSignal(telemetry.phVoltage, "D35")}
           scale={PH_SCALE}
           target="5.5–6.5"
-          demo={demo}
         />
         <KpiCard
           icon={Thermometer}
@@ -1250,7 +1221,6 @@ function HomeView({
           status={ec ? { label: ec.label, tip: ec.message, badge: ec.badge } : noSignal(telemetry.ecVoltage, "D32")}
           scale={EC_SCALE}
           target="0.8–1.2"
-          demo={demo}
           detail={telemetry.ec === null ? undefined : `≈ ${ecToPpm(telemetry.ec)} ppm`}
         />
         <KpiCard
@@ -1719,7 +1689,6 @@ function SettingsView({
   onLogout: () => void;
   embedded?: boolean;
 }) {
-  const demoOn = useDemoMode();
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [saved, setSaved] = useState(false);
 
@@ -1807,18 +1776,6 @@ function SettingsView({
             onChange={(v) => update("alertSound", v)}
           />
         </div>
-      </div>
-
-      {/* Presentation */}
-      <div className={section}>
-        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">Presentation</div>
-        <SettingToggle
-          className={row}
-          title="Demo mode"
-          desc="pH and EC show sample readings, labelled “Demo data”; temperature and water level stay live"
-          checked={demoOn}
-          onChange={setDemoMode}
-        />
       </div>
 
       {/* Display */}
