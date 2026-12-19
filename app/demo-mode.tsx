@@ -1,7 +1,7 @@
 "use client";
 
-// Demo mode: the dashboard shows sample readings instead of the ESP32's, for presenting the system while a
-// sensor is being repaired. Always labelled "Demo data" on screen. Sample readings are never saved, never sent
+// Demo mode: the pH and EC cards show sample readings instead of the ESP32's, for presenting the system while
+// those probes are being repaired. Temperature, water level and the pump stay live. Always labelled "Demo data" on screen. Sample readings are never saved, never sent
 // to the server, and never trigger emails or SMS. Saved in this browser only.
 import { useSyncExternalStore } from "react";
 import { FlaskConical } from "lucide-react";
@@ -65,7 +65,7 @@ export function DemoBanner() {
     >
       <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
       <span className="flex-1 min-w-48">
-        <b>Demo mode:</b> the readings shown are sample data, not live readings from the sensors.
+        <b>Demo mode:</b> pH and EC show sample readings while the probes are being repaired. Temperature and water level are live.
       </span>
       <button
         type="button"

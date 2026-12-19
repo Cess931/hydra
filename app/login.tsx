@@ -340,13 +340,18 @@ export default function App({
     let stop = false;
     const pull = async () => {
       try {
-        let series: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] | undefined;
-        if (demo) series = demoSeries();
-        else {
-          const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&hours=24`, { cache: "no-store" });
-          ({ series } = await res.json());
+        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&hours=24`, { cache: "no-store" });
+        let { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] };
+        if (stop) return;
+        // Demo mode: pH and EC come from sample data; temperature and water level stay real
+        if (demo) {
+          const base = series?.length ? series : demoSeries().map((p) => ({ ...p, temp: null, water: null }));
+          series = base.map((p) => {
+            const d = demoReading(Date.parse(p.t));
+            return { ...p, ph: d.pH, ec: d.ec };
+          });
         }
-        if (stop || !series) return;
+        if (!series) return;
         setTrendsLive(series.length > 0);
         setChartData(
           series.map((p) => ({
@@ -382,23 +387,6 @@ export default function App({
       setTelemetry(NO_READINGS);
       setLivePoint(null);
     };
-    if (demo) {
-      // Demo mode: a sample reading every second instead of the ESP32's (labelled "Demo data" on screen)
-      const tick = () => {
-        const r = demoReading();
-        setLiveSensors(true);
-        setLastUpdated(new Date().toLocaleTimeString());
-        setTelemetry({ ...r, phVoltage: null, ecVoltage: null, pump: false, pumpNote: "level ok" });
-        setLivePoint({ time: "Now", pH: r.pH, temp: r.temp, EC: r.ec, water: r.waterDistance });
-      };
-      tick();
-      const timer = setInterval(tick, 1000);
-      return () => {
-        clearInterval(timer);
-        goOffline();
-        setLastUpdated("No data yet");
-      };
-    }
     const pull = async () => {
       try {
         // Every account shows the shared kit's live sensors (lib/shared-kit.ts)
@@ -412,21 +400,25 @@ export default function App({
         if (!latest || age >= OFFLINE_AFTER_MS) return goOffline();
         lastFresh = Date.now(); // this device's clock, only compared with itself
         setLiveSensors(true);
+        // Demo mode: pH and EC are sample readings (badged "Demo data"); temperature, water level and pump stay real
+        const sample = demo ? demoReading() : null;
+        const ph: number | null = sample ? sample.pH : latest.ph ?? null;
+        const ec: number | null = sample ? sample.ec : latest.ec ?? null;
         setTelemetry({
-          pH: latest.ph ?? null,
+          pH: ph,
           temp: latest.temp ?? null,
-          ec: latest.ec ?? null,
+          ec,
           waterDistance: latest.water_distance == null ? null : Math.round(latest.water_distance),
-          phVoltage: latest.ph_voltage ?? null,
-          ecVoltage: latest.ec_voltage ?? null,
+          phVoltage: sample ? null : latest.ph_voltage ?? null,
+          ecVoltage: sample ? null : latest.ec_voltage ?? null,
           pump: typeof latest.pump === "boolean" ? latest.pump : null,
           pumpNote: latest.pump_note ?? null,
         });
         setLivePoint({
           time: "Now",
-          pH: latest.ph ?? NaN,
+          pH: ph ?? NaN,
           temp: latest.temp ?? NaN,
-          EC: latest.ec ?? NaN,
+          EC: ec ?? NaN,
           water: latest.water_distance ?? NaN,
         });
       } catch {
@@ -504,15 +496,15 @@ export default function App({
             </div>
           </div>
           <span className="justify-self-end flex items-center gap-2">
-            {demo ? (
+            {demo && (
             <span
-              title="Demo mode: sample readings, not from the sensors"
+              title="Demo mode: pH and EC are sample readings; temperature and water level are live"
               className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
             >
               <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-              Demo data
+              pH &amp; EC: demo
             </span>
-            ) : (
+            )}
             <span
               title={liveSensors ? "Live readings from your ESP32 sensors" : "Sensors offline - no readings"}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f] lg:bg-[#7cb342]/15 lg:text-[#4f7f25]" : "bg-white/10 text-white/60 lg:bg-stone-100 lg:text-stone-500"}`}
@@ -520,7 +512,6 @@ export default function App({
               <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#a8d46f] lg:bg-[#7cb342] animate-pulse" : "bg-white/40 lg:bg-stone-400"}`} />
               <span><span className="hidden sm:inline">Sensors </span><span className="capitalize sm:normal-case">{liveSensors ? "live" : "offline"}</span></span>
             </span>
-            )}
             <span className="hidden sm:inline">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </span>
         </div>
@@ -1172,6 +1163,7 @@ function HomeView({
   onOpenSettings: () => void;
   onOpenAlerts: () => void;
 }) {
+  const demo = useDemoMode(); // pH and EC cards show the "Demo data" badge
   const phStatus = telemetry.pH === null ? null : readingStatus("pH", telemetry.pH);
   const tempStatus = telemetry.temp === null ? null : readingStatus("temp", telemetry.temp);
   const ec = telemetry.ec === null ? null : ecGrade(telemetry.ec);
@@ -1239,6 +1231,7 @@ function HomeView({
           status={phStatus ? { label: phStatus.label, tip: phStatus.tip, badge: badgeClass(phStatus.tone) } : noSignal(telemetry.phVoltage, "D35")}
           scale={PH_SCALE}
           target="5.5–6.5"
+          demo={demo}
         />
         <KpiCard
           icon={Thermometer}
@@ -1256,7 +1249,8 @@ function HomeView({
           unit="mS/cm"
           status={ec ? { label: ec.label, tip: ec.message, badge: ec.badge } : noSignal(telemetry.ecVoltage, "D32")}
           scale={EC_SCALE}
-          target="1.2–2.4"
+          target="0.8–1.2"
+          demo={demo}
           detail={telemetry.ec === null ? undefined : `≈ ${ecToPpm(telemetry.ec)} ppm`}
         />
         <KpiCard
@@ -1821,7 +1815,7 @@ function SettingsView({
         <SettingToggle
           className={row}
           title="Demo mode"
-          desc="Show sample readings, labelled “Demo data”, instead of the sensors"
+          desc="pH and EC show sample readings, labelled “Demo data”; temperature and water level stay live"
           checked={demoOn}
           onChange={setDemoMode}
         />

@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { DemoBadge, useDemoMode } from "./demo-mode";
+import { DemoBadge } from "./demo-mode";
 
 const COLORS = { blue: "bg-sky-400", yellow: "bg-yellow-300", green: "bg-[#7cb342]", orange: "bg-orange-400", red: "bg-red-400" };
 
@@ -17,6 +17,7 @@ export default function KpiCard({
   marker = value,
   target,
   detail,
+  demo = false,
 }: {
   icon: LucideIcon;
   label: string;
@@ -27,8 +28,8 @@ export default function KpiCard({
   marker?: number | null; // null hides it, e.g. when the reading is not usable
   target: string;
   detail?: string;
+  demo?: boolean; // this reading is a Demo mode sample: show the "Demo data" badge
 }) {
-  const demo = useDemoMode();
   const max = scale.bands[scale.bands.length - 1].to;
   const percent = (v: number) => Math.min(98, Math.max(2, ((v - scale.min) / (max - scale.min)) * 100));
   return (

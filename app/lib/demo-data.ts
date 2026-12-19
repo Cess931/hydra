@@ -1,4 +1,4 @@
-// Sample readings for Demo mode only (app/demo-mode.tsx). Shown with a "Demo data" label; never saved or sent.
+// Sample readings for Demo mode only (app/demo-mode.tsx). Only pH and EC are used; temperature and water level stay live. Shown with a "Demo data" label; never saved or sent.
 // Values drift slowly inside the healthy ranges, like a well-kept lettuce reservoir:
 // pH 5.9-6.2, water 20.6-21.8 C, EC 0.92-1.08 mS/cm, water 5-6 cm below the sensor.
 
