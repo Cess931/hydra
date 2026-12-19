@@ -3,6 +3,8 @@ import Image from "next/image";
 import Link from "next/link";
 import Logo from "./logo";
 import KpiCard, { type Scale } from "./kpi-card";
+import { DemoBanner, setDemoMode, useDemoMode } from "./demo-mode";
+import { demoReading, demoSeries } from "./lib/demo-data";
 import PumpCard from "./pump-card";
 import QrScanner from "./qr-scanner";
 import RobotHelper from "./robot-helper";
@@ -147,7 +149,7 @@ const noSignal = (volts: number | null, pin: string) => ({
 // Card colour scales; the band edges match the grades in app/lib
 const PH_SCALE: Scale = { min: 3, bands: [{ to: 5.5, color: "orange" }, { to: 6.5, color: "green" }, { to: 10, color: "orange" }] };
 const TEMP_SCALE: Scale = { min: 10, bands: [{ to: 15, color: "blue" }, { to: 18, color: "yellow" }, { to: 22, color: "green" }, { to: 24, color: "yellow" }, { to: 26, color: "orange" }, { to: 30, color: "red" }] };
-const EC_SCALE: Scale = { min: 0, bands: [{ to: 0.8, color: "orange" }, { to: 1.2, color: "yellow" }, { to: 2.4, color: "green" }, { to: 3, color: "orange" }, { to: 4, color: "red" }] };
+const EC_SCALE: Scale = { min: 0, bands: [{ to: 0.5, color: "orange" }, { to: 0.8, color: "yellow" }, { to: 1.2, color: "green" }, { to: 1.8, color: "orange" }, { to: 2.5, color: "red" }] };
 const WATER_SCALE: Scale = { min: 0, bands: [{ to: 3.5, color: "orange" }, { to: 7.5, color: "green" }, { to: 10.5, color: "orange" }, { to: 21, color: "red" }] };
 
 type SystemAlert = { id: number; title: string; desc: string; time: string; type: "success" | "warning" };
@@ -305,6 +307,8 @@ export default function App({
 
   // Real-time telemetry state
   const [telemetry, setTelemetry] = useState<Telemetry>(NO_READINGS);
+  // Demo mode: sample readings, labelled "Demo data" on screen (never saved, never sent, no alerts by email/SMS)
+  const demo = useDemoMode();
 
   // Remember where the user is (never in Farm View: it would replace a farmer's session in this browser)
   useEffect(() => {
@@ -336,8 +340,12 @@ export default function App({
     let stop = false;
     const pull = async () => {
       try {
-        const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&hours=24`, { cache: "no-store" });
-        const { series } = (await res.json()) as { series?: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] };
+        let series: { t: string; ph: number | null; temp: number | null; ec?: number | null; water?: number | null }[] | undefined;
+        if (demo) series = demoSeries();
+        else {
+          const res = await fetch(`/api/sensor-data?systemId=${encodeURIComponent(liveSystemFor(currentUser.systemId))}&hours=24`, { cache: "no-store" });
+          ({ series } = await res.json());
+        }
         if (stop || !series) return;
         setTrendsLive(series.length > 0);
         setChartData(
@@ -361,7 +369,7 @@ export default function App({
       setChartData([]); // never show one farmer's history to the next
       setTrendsLive(false);
     };
-  }, [currentUser]);
+  }, [currentUser, demo]);
 
   // Real sensors (ESP32 dev kit). Offline, or a sensor without a signal = null, shown as "--"
   const [liveSensors, setLiveSensors] = useState(false);
@@ -374,6 +382,23 @@ export default function App({
       setTelemetry(NO_READINGS);
       setLivePoint(null);
     };
+    if (demo) {
+      // Demo mode: a sample reading every second instead of the ESP32's (labelled "Demo data" on screen)
+      const tick = () => {
+        const r = demoReading();
+        setLiveSensors(true);
+        setLastUpdated(new Date().toLocaleTimeString());
+        setTelemetry({ ...r, phVoltage: null, ecVoltage: null, pump: false, pumpNote: "level ok" });
+        setLivePoint({ time: "Now", pH: r.pH, temp: r.temp, EC: r.ec, water: r.waterDistance });
+      };
+      tick();
+      const timer = setInterval(tick, 1000);
+      return () => {
+        clearInterval(timer);
+        goOffline();
+        setLastUpdated("No data yet");
+      };
+    }
     const pull = async () => {
       try {
         // Every account shows the shared kit's live sensors (lib/shared-kit.ts)
@@ -417,7 +442,7 @@ export default function App({
       goOffline();
       setLastUpdated("No data yet");
     };
-  }, [currentUser]);
+  }, [currentUser, demo]);
 
   // Auth Submit Handlers
   const handleLoginSuccess = (userData: UserData, startTab: DashboardTab = "home") => {
@@ -479,6 +504,15 @@ export default function App({
             </div>
           </div>
           <span className="justify-self-end flex items-center gap-2">
+            {demo ? (
+            <span
+              title="Demo mode: sample readings, not from the sensors"
+              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Demo data
+            </span>
+            ) : (
             <span
               title={liveSensors ? "Live readings from your ESP32 sensors" : "Sensors offline - no readings"}
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveSensors ? "bg-[#a8d46f]/20 text-[#a8d46f] lg:bg-[#7cb342]/15 lg:text-[#4f7f25]" : "bg-white/10 text-white/60 lg:bg-stone-100 lg:text-stone-500"}`}
@@ -486,12 +520,14 @@ export default function App({
               <span className={`w-1.5 h-1.5 rounded-full ${liveSensors ? "bg-[#a8d46f] lg:bg-[#7cb342] animate-pulse" : "bg-white/40 lg:bg-stone-400"}`} />
               <span><span className="hidden sm:inline">Sensors </span><span className="capitalize sm:normal-case">{liveSensors ? "live" : "offline"}</span></span>
             </span>
+            )}
             <span className="hidden sm:inline">{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
           </span>
         </div>
 
         {/* Content Views */}
         <main className="flex-1 px-4 py-3 lg:px-10 lg:py-8 w-full lg:max-w-6xl lg:mx-auto overflow-y-auto">
+          <DemoBanner />
           {adminView && activeTab !== "reports" && (
             <AdminTabBar tab={activeTab} user={currentUser} telemetry={telemetry} liveSensors={liveSensors} lastUpdated={lastUpdated} />
           )}
@@ -1689,6 +1725,7 @@ function SettingsView({
   onLogout: () => void;
   embedded?: boolean;
 }) {
+  const demoOn = useDemoMode();
   const [settings, setSettings] = useState<AppSettings>(loadSettings);
   const [saved, setSaved] = useState(false);
 
@@ -1776,6 +1813,18 @@ function SettingsView({
             onChange={(v) => update("alertSound", v)}
           />
         </div>
+      </div>
+
+      {/* Presentation */}
+      <div className={section}>
+        <div className="px-4 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-stone-600/40">Presentation</div>
+        <SettingToggle
+          className={row}
+          title="Demo mode"
+          desc="Show sample readings, labelled “Demo data”, instead of the sensors"
+          checked={demoOn}
+          onChange={setDemoMode}
+        />
       </div>
 
       {/* Display */}

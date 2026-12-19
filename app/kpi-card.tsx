@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { DemoBadge, useDemoMode } from "./demo-mode";
 
 const COLORS = { blue: "bg-sky-400", yellow: "bg-yellow-300", green: "bg-[#7cb342]", orange: "bg-orange-400", red: "bg-red-400" };
 
@@ -27,6 +28,7 @@ export default function KpiCard({
   target: string;
   detail?: string;
 }) {
+  const demo = useDemoMode();
   const max = scale.bands[scale.bands.length - 1].to;
   const percent = (v: number) => Math.min(98, Math.max(2, ((v - scale.min) / (max - scale.min)) * 100));
   return (
@@ -34,6 +36,7 @@ export default function KpiCard({
       <div className="flex items-center gap-2 text-xs font-medium text-stone-700">
         <Icon className="w-4 h-4 text-[#6b9a3d]" />
         {label}
+        {demo && <DemoBadge className="ml-auto" />}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mt-1.5 mb-3">
         <span className="text-2xl font-bold text-[#1f3324] tabular-nums tracking-tight whitespace-nowrap">
