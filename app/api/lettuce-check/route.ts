@@ -10,14 +10,14 @@ import { hourlyLimit } from "../../lib/rate-limit";
 // (dataset: universe.roboflow.com/lettuce-cf8vd/lettuce-spagy, MIT licence).
 // Healthy / unhealthy for the whole picture with the farm's own model "hydrosense-lettuce/1"
 // (trained on the photos in the farm's Roboflow workspace).
-// Plant type (lettuce, basil or water spinach) with the farm's own model "hydrosense-plant-type-yweik/1"
+// Plant type (lettuce, basil or water spinach) with the farm's own model "hydrosense-plant-type-yweik/2"
 // (basil photos from universe.roboflow.com/workspacek/plant-classification-wmonx, CC BY 4.0).
 // Needs ROBOFLOW_API_KEY on the server.
 export const maxDuration = 30;
 
 const MODEL_URL = "https://serverless.roboflow.com/lettuce-spagy/2";
 const HEALTH_MODEL_URL = "https://serverless.roboflow.com/hydrosense-lettuce/1";
-const PLANT_MODEL_URL = "https://serverless.roboflow.com/hydrosense-plant-type-yweik/1";
+const PLANT_MODEL_URL = "https://serverless.roboflow.com/hydrosense-plant-type-yweik/2";
 const MIN_CONFIDENCE = 0.4;
 const PREFIX = "data:image/jpeg;base64,";
 

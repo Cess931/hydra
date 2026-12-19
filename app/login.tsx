@@ -148,7 +148,7 @@ const noSignal = (volts: number | null, pin: string) => ({
 const PH_SCALE: Scale = { min: 3, bands: [{ to: 5.5, color: "orange" }, { to: 6.5, color: "green" }, { to: 10, color: "orange" }] };
 const TEMP_SCALE: Scale = { min: 10, bands: [{ to: 15, color: "blue" }, { to: 18, color: "yellow" }, { to: 22, color: "green" }, { to: 24, color: "yellow" }, { to: 26, color: "orange" }, { to: 30, color: "red" }] };
 const EC_SCALE: Scale = { min: 0, bands: [{ to: 0.8, color: "orange" }, { to: 1.2, color: "yellow" }, { to: 2.4, color: "green" }, { to: 3, color: "orange" }, { to: 4, color: "red" }] };
-const WATER_SCALE: Scale = { min: 0, bands: [{ to: 4.5, color: "orange" }, { to: 8.5, color: "green" }, { to: 10.5, color: "orange" }, { to: 20, color: "red" }] };
+const WATER_SCALE: Scale = { min: 0, bands: [{ to: 3.5, color: "orange" }, { to: 7.5, color: "green" }, { to: 10.5, color: "orange" }, { to: 21, color: "red" }] };
 
 type SystemAlert = { id: number; title: string; desc: string; time: string; type: "success" | "warning" };
 /** Alerts from real readings only: nothing is said about a sensor without a reading */
@@ -1103,7 +1103,7 @@ function buildChecks(t: Telemetry, leaf: LatestLeaf | null): SystemCheck[] {
     sensor("pH", "5.5–6.5", t.pH === null ? null : String(t.pH), t.pH === null ? null : readingStatus("pH", t.pH), noReadingReason(t.phVoltage, "D35")),
     sensor("Temperature", "18–22 °C", t.temp === null ? null : `${t.temp} °C`, t.temp === null ? null : readingStatus("temp", t.temp), "No reading"),
     sensor("EC / TDS", EC_OPTIMAL, t.ec === null ? null : `${t.ec} mS/cm`, t.ec === null ? null : readingStatus("ec", t.ec), noReadingReason(t.ecVoltage, "D32")),
-    sensor("Water distance", "5–8 cm", t.waterDistance === null ? null : `${t.waterDistance} cm`, water && { label: water.label, tone: water.ok ? "good" : "warn", tip: water.message }, "No reading"),
+    sensor("Water distance", "4–7 cm", t.waterDistance === null ? null : `${t.waterDistance} cm`, water && { label: water.label, tone: water.ok ? "good" : "warn", tip: water.message }, "No reading"),
   ];
 
   const plant = { area: "plant" as const, name: "Leaf condition", target: "Healthy" };
@@ -1231,7 +1231,7 @@ function HomeView({
           status={water ? { label: water.label, tip: water.message, badge: water.badge } : noSignal(null, "D18")}
           scale={WATER_SCALE}
           marker={telemetry.waterDistance !== null && telemetry.waterDistance <= MAX_TANK_CM ? telemetry.waterDistance : null}
-          target="5–8 cm to water"
+          target="4–7 cm to water"
         />
       </div>
       </div>

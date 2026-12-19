@@ -25,7 +25,8 @@ export function verdictFor(boxes: LettuceBox[], health: HealthGuess | null = nul
 }
 
 /**
- * Plant type from the farm's own Roboflow model "hydrosense-plant-type-yweik/1", trained on 210 photos of each:
+ * Plant type from the farm's own Roboflow model "hydrosense-plant-type-yweik/2", trained on ~360 photos of each
+ * (210 originals + kit-camera-style copies and real kit-camera scans):
  * the farm's water spinach, lettuce (farm photos + Universe), and basil (plant-classification by workspacek, CC BY 4.0).
  * The names match the model's class names.
  */
