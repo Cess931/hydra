@@ -34,7 +34,7 @@ const AUTO_KEY = "hydra-auto-lettuce";
 
 type Result = { image: string; boxes: LettuceBox[]; plant: PlantType | null; health: HealthGuess | null; at: number };
 
-const PLANT_LABEL = { lettuce: "Lettuce", basil: "Basil" } as const;
+const PLANT_LABEL = { lettuce: "Lettuce", basil: "Basil", water_spinach: "Water spinach (kangkong)" } as const;
 
 // Kept while the farmer moves between pages, so coming back here does not send another picture
 const last: { systemId: string; sentAt: number; result: Result | null } = { systemId: "", sentAt: 0, result: null };
@@ -218,9 +218,10 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
                 {plant && <span className="text-stone-600"> · {plant.confidence}% sure</span>}
               </span>
             </div>
-            {plant?.name === "basil" && (
+            {plant && plant.name !== "lettuce" && (
               <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                This looks like basil. The health check below was trained on lettuce, so it may not be right for basil.
+                This looks like {plant.name === "basil" ? "basil" : "water spinach"}. The health check below was trained on lettuce,
+                so it may not be right for {plant.name === "basil" ? "basil" : "water spinach"}.
               </p>
             )}
             <div className={`flex gap-3 rounded-xl border p-3 ${verdict.cls}`}>
@@ -246,7 +247,7 @@ export default function LettuceCheck({ systemId, live, getFrame }: { systemId: s
       </div>
 
       <p className="text-[11px] text-stone-600 leading-relaxed">
-        Health: two models, one trained on your farm&apos;s 832 lettuce photos. Plant type: a model that knows lettuce and basil (plant-classification by workspacek on Roboflow Universe, CC BY 4.0). Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
+        Health: two models, one trained on your farm&apos;s 832 lettuce photos. Plant type: your farm&apos;s model that knows lettuce, basil and water spinach (basil photos from plant-classification by workspacek on Roboflow Universe, CC BY 4.0). Each checked picture is sent to Roboflow, an outside AI service, so keep people out of view or turn off Automatic.
       </p>
     </section>
   );

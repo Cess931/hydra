@@ -10,14 +10,14 @@ import { hourlyLimit } from "../../lib/rate-limit";
 // (dataset: universe.roboflow.com/lettuce-cf8vd/lettuce-spagy, MIT licence).
 // Healthy / unhealthy for the whole picture with the farm's own model "hydrosense-lettuce/1"
 // (trained on the photos in the farm's Roboflow workspace).
-// Plant type (lettuce or basil) with "plant-classification-wmonx/1"
-// (dataset: universe.roboflow.com/workspacek/plant-classification-wmonx, CC BY 4.0).
+// Plant type (lettuce, basil or water spinach) with the farm's own model "hydrosense-plant-type-yweik/1"
+// (basil photos from universe.roboflow.com/workspacek/plant-classification-wmonx, CC BY 4.0).
 // Needs ROBOFLOW_API_KEY on the server.
 export const maxDuration = 30;
 
 const MODEL_URL = "https://serverless.roboflow.com/lettuce-spagy/2";
 const HEALTH_MODEL_URL = "https://serverless.roboflow.com/hydrosense-lettuce/1";
-const PLANT_MODEL_URL = "https://serverless.roboflow.com/plant-classification-wmonx/1";
+const PLANT_MODEL_URL = "https://serverless.roboflow.com/hydrosense-plant-type-yweik/1";
 const MIN_CONFIDENCE = 0.4;
 const PREFIX = "data:image/jpeg;base64,";
 
@@ -34,7 +34,13 @@ const ModelReply = z.object({
 });
 
 const HealthReply = z.object({ top: z.string(), confidence: z.number() });
-const PlantReply = z.object({ predictions: z.record(z.string(), z.object({ confidence: z.number() })) });
+// Single-label classifiers answer with a list of { class, confidence }; multi-label ones with a map by class name
+const PlantReply = z.object({
+  predictions: z.union([
+    z.array(z.object({ class: z.string(), confidence: z.number() })),
+    z.record(z.string(), z.object({ confidence: z.number() })),
+  ]),
+});
 
 const overLimit = hourlyLimit(60);
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -95,9 +101,12 @@ export async function POST(request: Request) {
 function plantType(reply: unknown): PlantType | null {
   const parsed = PlantReply.safeParse(reply);
   if (!parsed.success) return null;
+  const { predictions } = parsed.data;
+  const scoreOf = (name: string) =>
+    Array.isArray(predictions) ? predictions.find((p) => p.class === name)?.confidence : predictions[name]?.confidence;
   let best: PlantType | null = null;
   for (const name of PLANT_NAMES) {
-    const confidence = Math.round((parsed.data.predictions[name]?.confidence ?? 0) * 100);
+    const confidence = Math.round((scoreOf(name) ?? 0) * 100);
     if (!best || confidence > best.confidence) best = { name, confidence };
   }
   return best;

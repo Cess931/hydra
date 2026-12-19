@@ -24,9 +24,13 @@ export function verdictFor(boxes: LettuceBox[], health: HealthGuess | null = nul
   return "unsure";
 }
 
-/** Plant type from the Roboflow model "plant-classification-wmonx/1", which only knows these two */
-export const PLANT_NAMES = ["lettuce", "basil"] as const;
+/**
+ * Plant type from the farm's own Roboflow model "hydrosense-plant-type-yweik/1", trained on 210 photos of each:
+ * the farm's water spinach, lettuce (farm photos + Universe), and basil (plant-classification by workspacek, CC BY 4.0).
+ * The names match the model's class names.
+ */
+export const PLANT_NAMES = ["lettuce", "basil", "water_spinach"] as const;
 export type PlantName = (typeof PLANT_NAMES)[number];
-/** It always picks one of its two names, even for a picture with no plant, so below this it is "not sure" */
+/** It always picks one of its names, even for a picture with no plant, so below this it is "not sure" */
 export const PLANT_MIN_CONFIDENCE = 90;
 export type PlantType = { name: PlantName; confidence: number };
